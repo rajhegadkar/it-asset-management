@@ -1,5 +1,6 @@
 import { prisma } from '../config/db.js';
 import { NumberingEngine } from '../customization/numberingEngine.js';
+import { CustomFieldsEngine } from '../customization/customFieldsEngine.js';
 import { SAFE_USER_SELECT } from '../utils/sanitize.js';
 import { ci } from '../utils/dbCompat.js';
 import { sendTemplatedEmail } from './notificationTemplates.js';
@@ -37,6 +38,7 @@ export const createTicketSchema = z.object({
   locationId: z.string().optional().nullable(),
   assignedEngineerId: z.string().optional().nullable(),
   requesterId: z.string().optional().nullable(),
+  customFields: z.union([z.record(z.any()), z.string()]).optional().nullable(),
 });
 
 export const updateTicketSchema = z.object({
@@ -46,6 +48,7 @@ export const updateTicketSchema = z.object({
   assignedEngineerId: z.string().nullable().optional(),
   subject: z.string().min(1).max(300).optional(),
   description: z.string().min(1).max(20000).optional(),
+  customFields: z.union([z.record(z.any()), z.string()]).optional().nullable(),
 });
 
 const TICKET_LIST_INCLUDE = {
@@ -135,6 +138,7 @@ export class TicketService {
     const slaHours = SLA_HOURS[priority];
     const slaDueDate = new Date(Date.now() + slaHours * 60 * 60 * 1000);
     const ticketNumber = await this.generateTicketNumber();
+    const cf = await CustomFieldsEngine.validateValues('TICKET', input.customFields);
 
     const ticket = await prisma.ticket.create({
       data: {
@@ -149,6 +153,7 @@ export class TicketService {
         departmentId: input.departmentId || null,
         locationId: input.locationId || null,
         assignedEngineerId: input.assignedEngineerId || null,
+        customFields: Object.keys(cf).length ? JSON.stringify(cf) : null,
         organizationId: user?.organizationId || null,
         slaDueDate,
       },
@@ -184,6 +189,10 @@ export class TicketService {
     if (updates.subject !== undefined) data.subject = updates.subject;
     if (updates.description !== undefined) data.description = updates.description;
     if (updates.category !== undefined) data.category = updates.category;
+    if (updates.customFields !== undefined) {
+      const cf = await CustomFieldsEngine.validateValues('TICKET', updates.customFields);
+      data.customFields = Object.keys(cf).length ? JSON.stringify(cf) : null;
+    }
 
     if (updates.assignedEngineerId !== undefined) {
       if (updates.assignedEngineerId) {
@@ -298,5 +307,26 @@ export class TicketService {
     } catch {
       /* notification failures never block ticket work */
     }
+  }
+
+  /**
+   * Lists active IT staff eligible to be assigned tickets.
+   */
+  static async getAssignableEngineers() {
+    return prisma.user.findMany({
+      where: {
+        isActive: true,
+        role: { name: { in: ['SUPER_ADMIN', 'IT_ADMIN', 'SUPPORT_ENGINEER'] } },
+      },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        username: true,
+        email: true,
+        role: { select: { name: true, displayName: true } },
+      },
+      orderBy: { firstName: 'asc' },
+    });
   }
 }

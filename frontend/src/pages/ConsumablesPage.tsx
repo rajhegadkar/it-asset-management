@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api/client.js';
 import { Consumable, Employee } from '../types/index.js';
 import { Modal } from '../components/Modal.js';
+import { CustomFieldRenderer } from '../customization/CustomFieldRenderer.js';
+import { parseCustomFieldsObject } from '../customization/customFieldUtils.js';
 import { PackageCheck, Plus, RefreshCw, AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Edit2, Trash2 } from 'lucide-react';
 import { useBranding } from '../customization/BrandingContext.js';
 import { confirmDialog, notify } from '../components/ui/dialogs.js';
@@ -47,6 +49,8 @@ export const ConsumablesPage: React.FC = () => {
     employeeId: '',
     notes: '',
   });
+  const [customFields, setCustomFields] = useState<Record<string, any>>({});
+  const [editCustomFields, setEditCustomFields] = useState<Record<string, any>>({});
 
   const fetchConsumables = async () => {
     setLoading(true);
@@ -89,8 +93,10 @@ export const ConsumablesPage: React.FC = () => {
       await api.post('/consumables', {
         ...createForm,
         unitCost: createForm.unitCost ? parseFloat(createForm.unitCost) : 0,
+        customFields: Object.keys(customFields).length > 0 ? customFields : undefined,
       });
       setCreateModalOpen(false);
+      setCustomFields({});
       fetchConsumables();
     } catch (err: any) {
       notify(err.response?.data?.message || 'Failed to create consumable');
@@ -112,6 +118,7 @@ export const ConsumablesPage: React.FC = () => {
 
   const handleOpenEdit = (item: Consumable) => {
     setEditingConsumable(item);
+    setEditCustomFields(parseCustomFieldsObject(item.customFields));
     setEditForm({
       name: item.name,
       category: item.category,
@@ -132,6 +139,7 @@ export const ConsumablesPage: React.FC = () => {
         stockQuantity: Number(editForm.stockQuantity),
         minQuantity: Number(editForm.minQuantity),
         unitCost: editForm.unitCost ? parseFloat(editForm.unitCost) : 0,
+        customFields: editCustomFields,
       });
       setEditModalOpen(false);
       setEditingConsumable(null);
@@ -411,6 +419,8 @@ export const ConsumablesPage: React.FC = () => {
                 />
               </div>
             </div>
+
+            <CustomFieldRenderer entity="CONSUMABLE" values={customFields} onChange={setCustomFields} />
           </div>
 
           <div className="flex justify-end space-x-2 pt-4 border-t border-slate-200 dark:border-slate-800">
@@ -633,6 +643,8 @@ export const ConsumablesPage: React.FC = () => {
                 />
               </div>
             </div>
+
+            <CustomFieldRenderer entity="CONSUMABLE" values={editCustomFields} onChange={setEditCustomFields} />
           </div>
 
           <div className="flex justify-end space-x-2 pt-4 border-t border-slate-200 dark:border-slate-800">

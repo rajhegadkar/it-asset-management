@@ -25,18 +25,22 @@ import {
   Tag,
   Truck,
   X,
+  ShieldCheck,
+  Upload,
 } from 'lucide-react';
 import { useBranding } from '../customization/BrandingContext.js';
+import { customizationApi } from '../customization/customizationApi.js';
 import { useToast } from '../context/ToastContext.js';
 import { useAuth } from '../context/AuthContext.js';
 import { Modal } from '../components/Modal.js';
+import { ImportModal } from '../components/ImportModal.js';
 import { confirmDialog } from '../components/ui/dialogs.js';
 
 export const SettingsPage: React.FC = () => {
   const { showSuccess, showError, showWarning } = useToast();
   const { updateUserOrganization } = useAuth();
   const { branding: globalBranding, updateBranding: updateBrandingContext, refreshBranding } = useBranding();
-  const [activeTab, setActiveTab] = useState<'branding' | 'numbering' | 'email' | 'masterData' | 'audit' | 'health'>('branding');
+  const [activeTab, setActiveTab] = useState<'branding' | 'numbering' | 'email' | 'masterData' | 'audit' | 'roles' | 'health'>('branding');
 
   // Branding Form
   const [branding, setBranding] = useState({
@@ -84,7 +88,12 @@ export const SettingsPage: React.FC = () => {
 
   // Audit Logs State
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [auditVerifyResult, setAuditVerifyResult] = useState<{ valid: boolean; checked: number; reason?: string } | null>(null);
+  const [verifyingAudit, setVerifyingAudit] = useState(false);
   const [healthStatus, setHealthStatus] = useState<any | null>(null);
+  const [rolesData, setRolesData] = useState<{ roles: any[]; permissions: any[] }>({ roles: [], permissions: [] });
+  const [selectedRoleId, setSelectedRoleId] = useState<string>('');
+  const [roleSaving, setRoleSaving] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
@@ -98,6 +107,7 @@ export const SettingsPage: React.FC = () => {
 
   // Master Data Modals
   const [masterModalType, setMasterModalType] = useState<'dept' | 'loc' | 'cat' | 'vnd' | null>(null);
+  const [importMasterType, setImportMasterType] = useState<'vendors' | 'locations' | null>(null);
   const [editingItem, setEditingItem] = useState<any | null>(null);
   const [deptForm, setDeptForm] = useState({ name: '', code: '', departmentHead: '', costCenter: '' });
   const [locForm, setLocForm] = useState({ name: '', code: '', type: 'OFFICE', address: '' });
@@ -276,11 +286,23 @@ export const SettingsPage: React.FC = () => {
         currency: resolvedCurrency,
       }));
 
-      if (settingsMap.has('asset.prefix')) {
+      let schemePrefix = settingsMap.get('asset.prefix') || 'IT';
+      let schemePadding = settingsMap.get('asset.padding') || '6';
+      let schemePattern = settingsMap.get('asset.pattern') || '{PREFIX}-{CAT}-{SEQ:6}';
+      try {
+        const schemes = await customizationApi.getNumberingSchemes();
+        if (schemes?.ASSET_ID) {
+          schemePrefix = schemes.ASSET_ID.prefix || schemePrefix;
+          schemePadding = String(schemes.ASSET_ID.seqPadding || schemePadding);
+          schemePattern = schemes.ASSET_ID.pattern || schemePattern;
+        }
+      } catch {}
+
+      if (settingsMap.has('asset.prefix') || schemePrefix) {
         setNumbering({
-          prefix: settingsMap.get('asset.prefix') || 'IT',
-          padding: settingsMap.get('asset.padding') || '6',
-          pattern: settingsMap.get('asset.pattern') || '{PREFIX}-{CATEGORY}-{NUMBER:6}',
+          prefix: schemePrefix,
+          padding: schemePadding,
+          pattern: schemePattern,
           barcodeType: settingsMap.get('barcode.type') || 'CODE128',
           stickerStyle: settingsMap.get('barcode.sticker_style') || 'QR_ONLY',
         });
@@ -340,9 +362,37 @@ export const SettingsPage: React.FC = () => {
     fetchHealth();
   }, []);
 
+  const fetchRoles = async () => {
+    try {
+      const res = await api.get('/system/roles');
+      const data = res.data?.data || { roles: [], permissions: [] };
+      setRolesData(data);
+      if (!selectedRoleId && data.roles?.length) {
+        const nonSuper = data.roles.find((r: any) => r.name !== 'SUPER_ADMIN') || data.roles[0];
+        setSelectedRoleId(nonSuper.id);
+      }
+    } catch {}
+  };
+
+  const handleVerifyAuditChain = async () => {
+    setVerifyingAudit(true);
+    try {
+      const res = await api.get('/system/audit-logs/verify');
+      const result = res.data?.data;
+      setAuditVerifyResult(result);
+      if (result?.valid) showSuccess(`Audit chain verified intact (${result.checked} logs checked)`);
+      else showError(`Audit integrity alert: ${result?.reason || 'mismatch detected'}`);
+    } catch {
+      showError('Failed to verify audit log chain');
+    } finally {
+      setVerifyingAudit(false);
+    }
+  };
+
   useEffect(() => {
     if (activeTab === 'email') fetchEmailSettings();
     if (activeTab === 'audit') fetchAuditLogs();
+    if (activeTab === 'roles') fetchRoles();
     if (activeTab === 'health') fetchHealth();
     if (activeTab === 'masterData') fetchAllMasterData();
   }, [activeTab]);
@@ -431,15 +481,27 @@ export const SettingsPage: React.FC = () => {
   const handleSaveNumbering = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await api.put('/system/settings', [
-        { key: 'asset.prefix', value: numbering.prefix, group: 'ASSET_NUMBERING' },
-        { key: 'asset.padding', value: numbering.padding, group: 'ASSET_NUMBERING' },
-        { key: 'asset.pattern', value: numbering.pattern, group: 'ASSET_NUMBERING' },
-        { key: 'barcode.type', value: numbering.barcodeType, group: 'BARCODE' },
-        { key: 'barcode.sticker_style', value: numbering.stickerStyle, group: 'BARCODE' },
+      const pad = Math.max(1, Math.min(10, parseInt(numbering.padding, 10) || 6));
+      const normalizedPattern = (numbering.pattern || '{PREFIX}-{CAT}-{SEQ:6}')
+        .replace(/\{CATEGORY\}/g, '{CAT}')
+        .replace(/\{NUMBER:(\d+)\}/g, '{SEQ:$1}');
+
+      await Promise.all([
+        api.put('/system/settings', [
+          { key: 'asset.prefix', value: numbering.prefix, group: 'ASSET_NUMBERING' },
+          { key: 'asset.padding', value: String(pad), group: 'ASSET_NUMBERING' },
+          { key: 'asset.pattern', value: normalizedPattern, group: 'ASSET_NUMBERING' },
+          { key: 'barcode.type', value: numbering.barcodeType, group: 'BARCODE' },
+          { key: 'barcode.sticker_style', value: numbering.stickerStyle, group: 'BARCODE' },
+        ]),
+        customizationApi.updateNumberingScheme('ASSET_ID', {
+          prefix: numbering.prefix,
+          seqPadding: pad,
+          pattern: normalizedPattern,
+        }),
       ]);
       setSaveSuccess(true);
-      showSuccess('Asset numbering rules saved successfully!');
+      showSuccess('Asset numbering rules saved and synchronized with NumberingEngine!');
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch {
       showError('Failed to save numbering settings');
@@ -516,6 +578,7 @@ export const SettingsPage: React.FC = () => {
             { id: 'masterData', label: 'Organization & Master Data', icon: Building2 },
             { id: 'numbering', label: 'Asset Numbering & Barcodes', icon: Barcode },
             { id: 'email', label: 'Email Notifications (Google / Office 365)', icon: Mail },
+            { id: 'roles', label: 'Roles & Permissions', icon: ShieldCheck },
             { id: 'audit', label: 'Immutable Audit Logs', icon: FileCheck },
             { id: 'health', label: 'System Engine & Diagnostics', icon: Server },
           ].map((tab) => {
@@ -675,6 +738,16 @@ export const SettingsPage: React.FC = () => {
               </div>
 
               <div className="flex items-center space-x-2">
+                {(masterSubTab === 'locations' || masterSubTab === 'vendors') && (
+                  <button
+                    type="button"
+                    onClick={() => setImportMasterType(masterSubTab === 'locations' ? 'locations' : 'vendors')}
+                    className="flex items-center space-x-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold shadow-sm"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Import {masterSubTab === 'locations' ? 'Locations' : 'Vendors'}</span>
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     setEditingItem(null);
@@ -1531,17 +1604,38 @@ export const SettingsPage: React.FC = () => {
       {/* Tab: Immutable Audit Logs */}
       {activeTab === 'audit' && (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              Immutable System & Security Audit Trail
-            </h3>
-            <button
-              onClick={fetchAuditLogs}
-              className="p-1.5 text-slate-500 hover:text-blue-600 rounded"
-              title="Refresh Logs"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </button>
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Immutable System & Security Audit Trail
+              </h3>
+              {auditVerifyResult && (
+                <p className={`text-[11px] mt-1 font-semibold ${auditVerifyResult.valid ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                  {auditVerifyResult.valid
+                    ? `SHA-256 Chain Intact (${auditVerifyResult.checked} entries verified)`
+                    : `Chain Integrity Error: ${auditVerifyResult.reason}`}
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleVerifyAuditChain}
+                disabled={verifyingAudit}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
+                data-testid="verify-audit-chain"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{verifyingAudit ? 'Verifying...' : 'Verify Integrity Chain'}</span>
+              </button>
+              <button
+                onClick={fetchAuditLogs}
+                className="p-1.5 text-slate-500 hover:text-blue-600 rounded"
+                title="Refresh Logs"
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
@@ -1680,6 +1774,123 @@ export const SettingsPage: React.FC = () => {
               Last probe telemetry: {new Date(healthStatus.timestamp).toLocaleString()}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Tab: Role & Permission Matrix */}
+      {activeTab === 'roles' && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-blue-600" />
+                <span>Role & Granular Permission Matrix</span>
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Inspect and configure permission assignments across enterprise roles ({rolesData.permissions.length} seeded capabilities).
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {rolesData.roles.map((r: any) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setSelectedRoleId(r.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    selectedRoleId === r.id
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  {r.displayName} ({r.userCount})
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {(() => {
+            const activeRole = rolesData.roles.find((r: any) => r.id === selectedRoleId);
+            if (!activeRole) {
+              return <p className="text-xs text-slate-500">Select a role above to view permissions.</p>;
+            }
+            const assigned = new Set<string>(activeRole.permissionCodes || []);
+            const modules = Array.from(new Set(rolesData.permissions.map((p: any) => p.module)));
+            const isSuper = activeRole.name === 'SUPER_ADMIN';
+
+            const togglePerm = (code: string) => {
+              if (isSuper) return;
+              const nextCodes = assigned.has(code)
+                ? activeRole.permissionCodes.filter((c: string) => c !== code)
+                : [...activeRole.permissionCodes, code];
+              setRolesData((prev) => ({
+                ...prev,
+                roles: prev.roles.map((r: any) => (r.id === activeRole.id ? { ...r, permissionCodes: nextCodes } : r)),
+              }));
+            };
+
+            const saveRolePerms = async () => {
+              setRoleSaving(true);
+              try {
+                await api.put(`/system/roles/${activeRole.id}/permissions`, {
+                  permissionCodes: activeRole.permissionCodes,
+                });
+                showSuccess(`Saved ${activeRole.permissionCodes.length} permissions for ${activeRole.displayName}`);
+                fetchRoles();
+              } catch {
+                showError('Failed to save role permissions');
+              } finally {
+                setRoleSaving(false);
+              }
+            };
+
+            return (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl">
+                  <div>
+                    <span className="font-bold text-slate-900 dark:text-slate-100">{activeRole.displayName}</span>
+                    <span className="text-slate-500 ml-2">{activeRole.description}</span>
+                  </div>
+                  {!isSuper && (
+                    <button
+                      type="button"
+                      disabled={roleSaving}
+                      onClick={saveRolePerms}
+                      className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
+                    >
+                      {roleSaving ? 'Saving...' : 'Save Role Permissions'}
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {modules.map((mod: string) => (
+                    <div key={mod} className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
+                      <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{mod}</h4>
+                      <div className="space-y-1.5">
+                        {rolesData.permissions
+                          .filter((p: any) => p.module === mod)
+                          .map((p: any) => (
+                            <label key={p.id} className={`flex items-start gap-2 text-xs ${isSuper ? 'opacity-75' : 'cursor-pointer'}`}>
+                              <input
+                                type="checkbox"
+                                disabled={isSuper}
+                                checked={isSuper || assigned.has(p.code)}
+                                onChange={() => togglePerm(p.code)}
+                                className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                              />
+                              <div>
+                                <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 block">{p.code}</span>
+                                <span className="text-[11px] text-slate-500">{p.description}</span>
+                              </div>
+                            </label>
+                          ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -2048,6 +2259,18 @@ export const SettingsPage: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      {importMasterType && (
+        <ImportModal
+          isOpen={!!importMasterType}
+          onClose={() => setImportMasterType(null)}
+          type={importMasterType}
+          onImportSuccess={() => {
+            if (importMasterType === 'vendors') fetchVendors();
+            if (importMasterType === 'locations') fetchLocations();
+          }}
+        />
+      )}
     </div>
   );
 };

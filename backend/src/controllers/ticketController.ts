@@ -91,6 +91,15 @@ export class TicketController {
     }
   }
 
+  static async getAssignees(req: Request, res: Response, next: NextFunction) {
+    try {
+      const engineers = await TicketService.getAssignableEngineers();
+      return ApiResponse.success(res, engineers, 'Assignable IT engineers retrieved');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async addComment(req: Request, res: Response, next: NextFunction) {
     try {
       const { comment, isInternal, attachments } = req.body;

@@ -182,6 +182,22 @@ export const App: React.FC = () => {
                   </ProtectedRoute>
                 }
               />
+              <Route
+                path="backup"
+                element={
+                  <ProtectedRoute roles={['SUPER_ADMIN']}>
+                    <CustomizationCenterPage initialTab="backup" />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="system/backup"
+                element={
+                  <ProtectedRoute roles={['SUPER_ADMIN']}>
+                    <CustomizationCenterPage initialTab="backup" />
+                  </ProtectedRoute>
+                }
+              />
               <Route path="portal/my-assets" element={<Suspense fallback={<PageLoader />}><EmployeePortalPage /></Suspense>} />
             </Route>
 

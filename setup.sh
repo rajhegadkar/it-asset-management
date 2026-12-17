@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-#  IT Asset Management Enterprise Platform (v2.2.0)
+#  IT Asset Management Enterprise Platform (v3.1.0)
 #  1-Touch Automated Setup Script for Linux & macOS Environments
 # ==============================================================================
 
@@ -16,7 +16,7 @@ COLOR_RED="\033[31m"
 COLOR_GRAY="\033[90m"
 
 echo -e "${COLOR_CYAN}===============================================================================${COLOR_RESET}"
-echo -e "${COLOR_BOLD}${COLOR_CYAN}     IT ASSET MANAGEMENT ENTERPRISE PLATFORM (v2.2.0)${COLOR_RESET}"
+echo -e "${COLOR_BOLD}${COLOR_CYAN}     IT ASSET MANAGEMENT ENTERPRISE PLATFORM (v3.1.0)${COLOR_RESET}"
 echo -e "${COLOR_YELLOW}              1-TOUCH AUTOMATED ENVIRONMENT SETUP (Linux / macOS)${COLOR_RESET}"
 echo -e "${COLOR_CYAN}===============================================================================${COLOR_RESET}"
 echo ""

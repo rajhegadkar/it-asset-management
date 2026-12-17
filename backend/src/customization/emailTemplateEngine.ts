@@ -164,4 +164,10 @@ export class EmailTemplateEngine {
 
     return { subject, html };
   }
+
+  static async resetTemplates(): Promise<void> {
+    for (const trig of Object.keys(DEFAULT_EMAIL_TEMPLATES)) {
+      await prisma.systemSetting.deleteMany({ where: { key: this.getKey(trig) } });
+    }
+  }
 }

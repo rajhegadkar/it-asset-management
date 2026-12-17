@@ -7,6 +7,7 @@ import { LicenseController, ConsumableController } from '../controllers/licenseC
 import { EmployeeController, OrgDataController } from '../controllers/employeeOrgController.js';
 import { ReportImportController } from '../controllers/reportImportController.js';
 import { SettingsNotificationController } from '../controllers/settingsNotificationController.js';
+import { AttachmentController } from '../controllers/attachmentController.js';
 import { authenticate, STAFF_ROLES, ADMIN_ROLES, isStaff } from '../middlewares/auth.js';
 import { requireFeature } from '../middlewares/featureGate.js';
 import { Request, Response, NextFunction } from 'express';
@@ -69,6 +70,7 @@ router.use('/allocations', allocRouter);
 // --- Helpdesk Tickets ---
 const ticketRouter = Router();
 ticketRouter.use(authenticate);
+ticketRouter.get('/assignees', staff, TicketController.getAssignees);
 ticketRouter.get('/', TicketController.getTickets); // employees are scoped to their own tickets in the controller
 ticketRouter.get('/:id', TicketController.getTicketById);
 ticketRouter.post('/', TicketController.createTicket);
@@ -153,6 +155,7 @@ reportRouter.get('/maintenance', ReportImportController.getMaintenanceReport);
 reportRouter.get('/licenses', ReportImportController.getLicenseReport);
 reportRouter.get('/consumables', ReportImportController.getConsumablesReport);
 reportRouter.get('/disposals', ReportImportController.getDisposalReport);
+reportRouter.get('/depreciation', ReportImportController.getDepreciationReport);
 router.use('/reports', reportRouter);
 
 // --- Imports & Templates ---
@@ -176,7 +179,18 @@ sysRouter.put('/notifications/:id/read', SettingsNotificationController.markNoti
 sysRouter.put('/notifications/read-all', SettingsNotificationController.markAllNotificationsRead);
 sysRouter.get('/audit-logs', superAdmin, SettingsNotificationController.getAuditLogs);
 sysRouter.get('/audit-logs/verify', superAdmin, SettingsNotificationController.verifyAuditLogs);
+sysRouter.get('/roles', superAdmin, SettingsNotificationController.getRoles);
+sysRouter.put('/roles/:id/permissions', superAdmin, SettingsNotificationController.updateRolePermissions);
 router.use('/system', sysRouter);
+
+// --- Polymorphic Document & Photo Attachments ---
+const attachRouter = Router();
+attachRouter.use(authenticate);
+attachRouter.get('/file/:id', AttachmentController.download);
+attachRouter.get('/:entityType/:entityId', AttachmentController.list);
+attachRouter.post('/:entityType/:entityId', uploadMiddleware.single('file'), AttachmentController.upload);
+attachRouter.delete('/:id', AttachmentController.remove);
+router.use('/attachments', attachRouter);
 
 // --- Super Admin Customization Engine (Version 3) ---
 import { customizationRouter } from '../customization/customizationRoutes.js';

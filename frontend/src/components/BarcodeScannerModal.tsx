@@ -14,12 +14,16 @@ interface BarcodeScannerModalProps {
   isOpen: boolean;
   onClose: () => void;
   onAssetSelected?: (asset: Asset) => void;
+  enableCamera?: boolean;
+  enableHardware?: boolean;
 }
 
 export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   isOpen,
   onClose,
   onAssetSelected,
+  enableCamera = true,
+  enableHardware = true,
 }) => {
   const navigate = useNavigate();
   const { formatCurrency } = useBranding();
@@ -32,6 +36,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
   // USB physical scanner detection (rapid keystrokes followed by Enter)
   useEffect(() => {
+    if (!enableHardware) return;
     let buffer = '';
     let lastKeyTime = Date.now();
 
@@ -56,7 +61,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen]);
+  }, [isOpen, enableHardware]);
 
   // Start Camera QR/Barcode Scanner
   const startCamera = async () => {
@@ -128,21 +133,25 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         {/* Scanner controls */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
           <div className="flex items-center space-x-2 w-full sm:w-auto">
-            {!scannerActive ? (
-              <button
-                onClick={startCamera}
-                className="w-full sm:w-auto flex items-center justify-center space-x-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg shadow-sm transition-colors"
-              >
-                <Camera className="w-4 h-4" />
-                <span>Start Camera Scanner</span>
-              </button>
+            {enableCamera ? (
+              !scannerActive ? (
+                <button
+                  onClick={startCamera}
+                  className="w-full sm:w-auto flex items-center justify-center space-x-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg shadow-sm transition-colors"
+                >
+                  <Camera className="w-4 h-4" />
+                  <span>Start Camera Scanner</span>
+                </button>
+              ) : (
+                <button
+                  onClick={stopCamera}
+                  className="w-full sm:w-auto flex items-center justify-center space-x-2 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-medium text-sm rounded-lg shadow-sm transition-colors"
+                >
+                  <span>Stop Camera</span>
+                </button>
+              )
             ) : (
-              <button
-                onClick={stopCamera}
-                className="w-full sm:w-auto flex items-center justify-center space-x-2 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-medium text-sm rounded-lg shadow-sm transition-colors"
-              >
-                <span>Stop Camera</span>
-              </button>
+              <span className="text-xs text-slate-500">Camera scanning disabled by Administrator policy.</span>
             )}
           </div>
 

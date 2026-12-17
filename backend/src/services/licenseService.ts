@@ -1,6 +1,7 @@
 import { prisma } from '../config/db.js';
 import { SecretBox } from '../utils/secretBox.js';
 import { ci, parseDate } from '../utils/dbCompat.js';
+import { CustomFieldsEngine } from '../customization/customFieldsEngine.js';
 import { z } from 'zod';
 
 const LICENSE_TYPES = ['PER_USER', 'PER_DEVICE', 'SUBSCRIPTION', 'PERPETUAL', 'CONCURRENT', 'ENTERPRISE'] as const;
@@ -22,6 +23,7 @@ export const licenseSchema = z.object({
   vendorId: z.string().optional().nullable(),
   contractNumber: z.string().max(200).optional().nullable(),
   notes: z.string().max(5000).optional().nullable(),
+  customFields: z.union([z.record(z.any()), z.string()]).optional().nullable(),
 });
 
 export const assignLicenseSchema = z.object({
@@ -83,6 +85,7 @@ export class LicenseService {
     validInt(quantityPurchased, 'Seats purchased', 1);
     const cost = input.cost ?? input.costPerSeat ?? 0;
     if (!Number.isFinite(cost) || cost < 0) throw { statusCode: 400, message: 'Cost must be a positive number', code: 'VALIDATION_ERROR' };
+    const cf = await CustomFieldsEngine.validateValues('LICENSE', input.customFields);
 
     const created = await prisma.softwareLicense.create({
       data: {
@@ -100,6 +103,7 @@ export class LicenseService {
         vendorId: input.vendorId || null,
         contractNumber: input.contractNumber,
         notes: input.notes,
+        customFields: Object.keys(cf).length ? JSON.stringify(cf) : null,
       },
     });
     return presentLicense(created, true);
@@ -193,6 +197,10 @@ export class LicenseService {
     if (cost !== undefined) {
       if (!Number.isFinite(cost) || cost < 0) throw { statusCode: 400, message: 'Cost must be a positive number', code: 'VALIDATION_ERROR' };
       data.cost = cost;
+    }
+    if (input.customFields !== undefined) {
+      const cf = await CustomFieldsEngine.validateValues('LICENSE', input.customFields);
+      data.customFields = Object.keys(cf).length ? JSON.stringify(cf) : null;
     }
 
     const updated = await prisma.softwareLicense.update({ where: { id }, data });

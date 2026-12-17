@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext.js';
 import { useTheme } from '../context/ThemeContext.js';
 import { BarcodeScannerModal } from './BarcodeScannerModal.js';
 import { AssetTrackerModal } from './AssetTrackerModal.js';
+import { Security2FAModal } from './Security2FAModal.js';
 import { StatusBadge } from './StatusBadge.js';
 import { DialogHost } from './ui/dialogs.js';
 import { LabelOptionsHost } from './ui/labelPrint.js';
@@ -41,6 +42,9 @@ import {
   CheckCheck,
   Loader2,
   ArrowLeft,
+  ShieldCheck,
+  Database,
+  AlertTriangle,
 } from 'lucide-react';
 
 type NavItem = { label: string; short: string; icon: React.ElementType; path: string; roles: string[]; flag?: string };
@@ -82,6 +86,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Settings & Mail', short: 'Settings', icon: Settings, path: '/settings', roles: ['SUPER_ADMIN'] },
       { label: 'Customization Center', short: 'Customize', icon: Sliders, path: '/customization', roles: ['SUPER_ADMIN'] },
+      { label: 'Disaster Recovery', short: 'Backup', icon: Database, path: '/backup', roles: ['SUPER_ADMIN'] },
     ],
   },
   {
@@ -118,9 +123,12 @@ export const Layout: React.FC = () => {
       .catch(() => setFeatureFlags({}));
   }, []);
 
+  const canUseScanner = isStaffUser && (featureFlags.enableCameraScanner !== false || featureFlags.enableHardwareScanner !== false);
+
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('itam_sidebar_collapsed') === '1');
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [securityModalOpen, setSecurityModalOpen] = useState(false);
   const [trackerModalOpen, setTrackerModalOpen] = useState(false);
   const [selectedTrackTag, setSelectedTrackTag] = useState('');
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -377,9 +385,20 @@ export const Layout: React.FC = () => {
             </div>
           )}
           {(!collapsed || mobile) && (
-            <button onClick={logout} className="icon-btn text-slate-400 hover:bg-white/10 hover:text-white" title="Sign out" aria-label="Sign out" data-testid="logout">
-              <LogOut className="w-[18px] h-[18px]" />
-            </button>
+            <div className="flex items-center gap-0.5">
+              <button
+                onClick={() => setSecurityModalOpen(true)}
+                className="icon-btn text-slate-400 hover:bg-white/10 hover:text-white"
+                title={user?.twoFactorEnabled ? 'Account Security & 2FA (Active)' : 'Account Security & 2FA'}
+                aria-label="Account Security"
+                data-testid="account-security-btn"
+              >
+                <ShieldCheck className={`w-[18px] h-[18px] ${user?.twoFactorEnabled ? 'text-emerald-400' : ''}`} />
+              </button>
+              <button onClick={logout} className="icon-btn text-slate-400 hover:bg-white/10 hover:text-white" title="Sign out" aria-label="Sign out" data-testid="logout">
+                <LogOut className="w-[18px] h-[18px]" />
+              </button>
+            </div>
           )}
         </div>
         {collapsed && !mobile && (
@@ -537,8 +556,19 @@ export const Layout: React.FC = () => {
                   <span className="hidden xl:inline">Track asset</span>
                 </button>
               )}
-              <button onClick={() => setScannerOpen(true)} className="icon-btn" title="Scan a barcode or QR code" aria-label="Open scanner" data-testid="open-scanner">
-                <QrCode className="w-5 h-5" />
+              {canUseScanner && (
+                <button onClick={() => setScannerOpen(true)} className="icon-btn" title="Scan a barcode or QR code" aria-label="Open scanner" data-testid="open-scanner">
+                  <QrCode className="w-5 h-5" />
+                </button>
+              )}
+              <button
+                onClick={() => setSecurityModalOpen(true)}
+                className="icon-btn"
+                title={user?.twoFactorEnabled ? '2FA Enabled — Security Settings' : 'Account Security & 2FA Setup'}
+                aria-label="Account Security & 2FA"
+                data-testid="topbar-security"
+              >
+                <ShieldCheck className={`w-5 h-5 ${user?.twoFactorEnabled ? 'text-emerald-500' : ''}`} />
               </button>
               <button onClick={toggleTheme} className="icon-btn" title="Toggle dark mode" aria-label="Toggle dark mode" data-testid="theme-toggle">
                 {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
@@ -607,6 +637,15 @@ export const Layout: React.FC = () => {
           id="main"
           className={`flex-1 w-full max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-8 py-4 sm:py-6 lg:py-8 ${bottomItems.length ? 'pb-[calc(var(--bottom-nav-h)+24px)] lg:pb-8' : ''}`}
         >
+          {featureFlags.maintenanceMode && (
+            <div className="mb-4 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center gap-2.5 text-xs text-amber-900 dark:text-amber-200">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                <strong>System Maintenance Mode Active:</strong>{' '}
+                {featureFlags.maintenanceMessage || 'Write operations are temporarily restricted to Super Administrators.'}
+              </span>
+            </div>
+          )}
           <div key={location.pathname} className="page-enter">
             <Outlet />
           </div>
@@ -658,9 +697,11 @@ export const Layout: React.FC = () => {
               className="flex-1 h-11 bg-transparent outline-none text-base"
               enterKeyHint="search"
             />
-            <button type="button" onClick={() => { setMobileSearch(false); setScannerOpen(true); }} className="icon-btn" aria-label="Scan instead">
-              <QrCode className="w-5 h-5" />
-            </button>
+            {canUseScanner && (
+              <button type="button" onClick={() => { setMobileSearch(false); setScannerOpen(true); }} className="icon-btn" aria-label="Scan instead">
+                <QrCode className="w-5 h-5" />
+              </button>
+            )}
           </form>
           <div className="flex-1 overflow-y-auto">
             {globalSearch.trim() ? searchResultsList : <p className="px-4 py-10 text-center text-sm text-slate-500">Start typing to find an asset, or tap the scanner.</p>}
@@ -668,8 +709,20 @@ export const Layout: React.FC = () => {
         </div>
       )}
 
-      <BarcodeScannerModal isOpen={scannerOpen} onClose={() => setScannerOpen(false)} />
+      {canUseScanner && (
+        <BarcodeScannerModal
+          isOpen={scannerOpen}
+          onClose={() => setScannerOpen(false)}
+          enableCamera={featureFlags.enableCameraScanner !== false}
+          enableHardware={featureFlags.enableHardwareScanner !== false}
+        />
+      )}
       <AssetTrackerModal isOpen={trackerModalOpen} onClose={() => setTrackerModalOpen(false)} initialQuery={selectedTrackTag} />
+      <Security2FAModal
+        isOpen={securityModalOpen || !!user?.mustSetup2FA}
+        onClose={() => setSecurityModalOpen(false)}
+        mandatory={!!user?.mustSetup2FA}
+      />
       <DialogHost />
       <LabelOptionsHost />
     </div>

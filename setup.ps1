@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    1-Touch Turnkey Setup Script for IT Asset Management Enterprise Suite (v2.2.0)
+    1-Touch Turnkey Setup Script for IT Asset Management Enterprise Suite (v3.1.0)
 .DESCRIPTION
     Automates environment verification, dependency installation, SQLite database creation,
     Prisma generation, enterprise master data seeding, and application compilation.
@@ -18,7 +18,7 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $ScriptDir
 
 Write-Host "===============================================================================" -ForegroundColor Cyan
-Write-Host "     IT ASSET MANAGEMENT ENTERPRISE PLATFORM (v2.2.0)" -ForegroundColor Cyan
+Write-Host "     IT ASSET MANAGEMENT ENTERPRISE PLATFORM (v3.1.0)" -ForegroundColor Cyan
 Write-Host "              1-TOUCH AUTOMATED ENVIRONMENT SETUP" -ForegroundColor Yellow
 Write-Host "===============================================================================" -ForegroundColor Cyan
 Write-Host ""

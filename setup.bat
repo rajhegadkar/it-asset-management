@@ -4,7 +4,7 @@ title IT Asset Management Suite - Turnkey 1-Touch Setup (Windows)
 
 color 0B
 echo ===============================================================================
-echo     IT ASSET MANAGEMENT ENTERPRISE PLATFORM (v2.2.0)
+echo     IT ASSET MANAGEMENT ENTERPRISE PLATFORM (v3.1.0)
 echo              1-TOUCH AUTOMATED ENVIRONMENT SETUP
 echo ===============================================================================
 echo.

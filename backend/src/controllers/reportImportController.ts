@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { ReportService } from '../services/reportService.js';
+import { DepreciationService } from '../services/depreciationService.js';
 import { ImportExportService } from '../services/importExportService.js';
 import { ExcelService } from '../utils/excelService.js';
 import { ApiResponse } from '../utils/apiResponse.js';
@@ -72,6 +73,22 @@ export class ReportImportController {
     try {
       const data = await ReportService.getDisposalReport();
       return ApiResponse.success(res, data, 'Disposal report data');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async getDepreciationReport(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { method, salvageRate, categoryId, departmentId, includeDisposed } = req.query;
+      const report = await DepreciationService.getPortfolioReport({
+        method: method as string,
+        salvageRate: salvageRate !== undefined ? Number(salvageRate) : undefined,
+        categoryId: categoryId as string,
+        departmentId: departmentId as string,
+        includeDisposed: includeDisposed === 'true',
+      });
+      return ApiResponse.success(res, report, 'Depreciation & NBV report generated');
     } catch (error) {
       next(error);
     }
@@ -199,6 +216,26 @@ export class ReportImportController {
           'Location': e.location?.name || 'N/A',
           'Status': e.employmentStatus,
         }));
+      } else if (ent === 'depreciation') {
+        const report = await DepreciationService.getPortfolioReport({
+          method: req.query.method as string,
+          salvageRate: req.query.salvageRate !== undefined ? Number(req.query.salvageRate) : undefined,
+        });
+        data = report.assets.map((r) => ({
+          'Asset ID': r.assetId,
+          'Asset Tag': r.assetTag,
+          'Name': r.name,
+          'Category': r.categoryName,
+          'Department': r.departmentName,
+          'Purchase Date': r.purchaseDate.toISOString().split('T')[0],
+          'Purchase Cost': r.purchaseCost,
+          'Life (Years)': r.expectedLifeYears,
+          'Method': r.method,
+          'Salvage Value': r.salvageValue,
+          'Accumulated Depreciation': r.accumulatedDepreciation,
+          'Net Book Value': r.netBookValue,
+          'Depreciated %': `${r.depreciationPercent}%`,
+        }));
       } else {
         return ApiResponse.error(res, 'Unsupported entity type', 400);
       }
@@ -286,6 +323,10 @@ export class ReportImportController {
         result = await ImportExportService.importAssets(rows, req.user);
       } else if (type === 'employees') {
         result = await ImportExportService.importEmployees(rows, req.user);
+      } else if (type === 'vendors') {
+        result = await ImportExportService.importVendors(rows, req.user);
+      } else if (type === 'locations') {
+        result = await ImportExportService.importLocations(rows, req.user);
       } else {
         return ApiResponse.error(res, 'Unsupported import type', 400);
       }

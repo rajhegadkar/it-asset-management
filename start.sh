@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-#  IT Asset Management Enterprise Platform (v2.2.0)
+#  IT Asset Management Enterprise Platform (v3.1.0)
 #  System Launcher Script for Linux & macOS
 # ==============================================================================
 
@@ -17,7 +17,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 echo -e "${COLOR_CYAN}===============================================================================${COLOR_RESET}"
-echo -e "${COLOR_BOLD}${COLOR_CYAN}     IT ASSET MANAGEMENT ENTERPRISE PLATFORM (v2.2.0)${COLOR_RESET}"
+echo -e "${COLOR_BOLD}${COLOR_CYAN}     IT ASSET MANAGEMENT ENTERPRISE PLATFORM (v3.1.0)${COLOR_RESET}"
 echo -e "${COLOR_YELLOW}                         SYSTEM LAUNCHER${COLOR_RESET}"
 echo -e "${COLOR_CYAN}===============================================================================${COLOR_RESET}"
 echo ""

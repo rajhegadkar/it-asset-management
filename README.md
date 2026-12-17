@@ -1,6 +1,6 @@
-# 🏢 Enterprise IT Asset Management (ITAM) System — Release v3.0.0
+# 🏢 Enterprise IT Asset Management (ITAM) System — Release v3.1.0
 
-[![Release](https://img.shields.io/badge/Release-v3.0.0--Official-blue.svg?style=flat-square)](https://github.com/rajhegadkar/it-asset-management/releases/tag/v3.0.0)
+[![Release](https://img.shields.io/badge/Release-v3.1.0--Official-blue.svg?style=flat-square)](https://github.com/rajhegadkar/it-asset-management/releases/tag/v3.1.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-v18%20%7C%20v20%20%7C%20v22%20LTS-339933.svg?style=flat-square&logo=nodedotjs)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6.svg?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
@@ -26,7 +26,7 @@ Features end-to-end hardware lifecycle management, dynamic custom attributes, au
 ---
 
 
-> **Major Release update (v3.0.0, Nov 2026):** see [`CHANGELOG_v3.0.0.md`](CHANGELOG_v3.0.0.md).
+> **Latest Release update (v3.1.0):** see [`CHANGELOG_v3.1.0.md`](CHANGELOG_v3.1.0.md) (and prior [`CHANGELOG_v3.0.0.md`](CHANGELOG_v3.0.0.md)).
 > Production now refuses to start without strong `JWT_SECRET`, `JWT_REFRESH_SECRET`; set `SETTINGS_ENCRYPTION_KEY` and
 > `BACKUP_ENCRYPTION_KEY` too. The demo quick-login switcher appears in development (ports `5000` & `5173`), on the Render live demo, or when `DEMO_MODE=true` / `VITE_DEMO_MODE=true` is set; seeded demo accounts
 > must change their password at first sign-in when seeded with `NODE_ENV=production` (unless `DEMO_MODE=true` or `SEED_FORCE_PASSWORD_CHANGE=false`).

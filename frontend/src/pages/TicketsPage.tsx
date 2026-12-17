@@ -4,6 +4,7 @@ import { Ticket, Employee, Asset } from '../types/index.js';
 import { StatusBadge } from '../components/StatusBadge.js';
 import { Modal } from '../components/Modal.js';
 import { AssetTrackerModal } from '../components/AssetTrackerModal.js';
+import { AttachmentVault } from '../components/AttachmentVault.js';
 import { useAuth } from '../context/AuthContext.js';
 import {
   LifeBuoy,
@@ -40,10 +41,12 @@ export const TicketsPage: React.FC = () => {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [newComment, setNewComment] = useState('');
+  const [isInternalNote, setIsInternalNote] = useState(false);
 
   // Master options
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [engineers, setEngineers] = useState<any[]>([]);
 
   const [ticketForm, setTicketForm] = useState({
     subject: '',
@@ -72,12 +75,14 @@ export const TicketsPage: React.FC = () => {
 
   const fetchOptions = async () => {
     try {
-      const [empRes, astRes] = await Promise.all([
+      const [empRes, astRes, engRes] = await Promise.all([
         getAll('/employees?limit=100'),
         getAll('/assets?limit=100'),
+        api.get('/tickets/assignees').catch(() => ({ data: { data: [] } })),
       ]);
       setEmployees(empRes.data.data);
       setAssets(astRes.data.data);
+      setEngineers(engRes.data?.data || []);
       if (empRes.data.data.length > 0) {
         setTicketForm((prev) => ({ ...prev, requesterId: empRes.data.data[0].id }));
       }
@@ -109,6 +114,27 @@ export const TicketsPage: React.FC = () => {
     }
   };
 
+  const openTicketDetail = async (t: Ticket) => {
+    setSelectedTicket(t);
+    setIsInternalNote(false);
+    try {
+      const res = await api.get(`/tickets/${t.id}`);
+      if (res.data?.data) setSelectedTicket(res.data.data);
+    } catch {}
+  };
+
+  const handleAssignEngineer = async (engineerId: string) => {
+    if (!selectedTicket) return;
+    try {
+      await api.put(`/tickets/${selectedTicket.id}`, { assignedEngineerId: engineerId || null });
+      const updated = await api.get(`/tickets/${selectedTicket.id}`);
+      setSelectedTicket(updated.data.data);
+      fetchTickets();
+    } catch (err: any) {
+      notify(apiErrorMessage(err, 'Failed to assign engineer'));
+    }
+  };
+
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTicket || !newComment.trim()) return;
@@ -116,8 +142,10 @@ export const TicketsPage: React.FC = () => {
     try {
       await api.post(`/tickets/${selectedTicket.id}/comments`, {
         comment: newComment.trim(),
+        isInternal: isInternalNote,
       });
       setNewComment('');
+      setIsInternalNote(false);
       // Refresh ticket details
       const updated = await api.get(`/tickets/${selectedTicket.id}`);
       setSelectedTicket(updated.data.data);
@@ -224,8 +252,11 @@ export const TicketsPage: React.FC = () => {
             <option value="OPEN">Open</option>
             <option value="ASSIGNED">Assigned</option>
             <option value="IN_PROGRESS">In Progress</option>
+            <option value="PENDING_USER">Pending User</option>
+            <option value="PENDING_VENDOR">Pending Vendor</option>
             <option value="RESOLVED">Resolved</option>
             <option value="CLOSED">Closed</option>
+            <option value="REOPENED">Reopened</option>
           </select>
 
           <select
@@ -288,7 +319,7 @@ export const TicketsPage: React.FC = () => {
                   <tr
                     key={t.id}
                     className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
-                    onClick={() => setSelectedTicket(t)}
+                    onClick={() => openTicketDetail(t)}
                   >
                     <td className="py-3.5 px-4 font-mono font-bold text-blue-600 dark:text-blue-400">
                       {t.ticketNumber}
@@ -596,21 +627,41 @@ export const TicketsPage: React.FC = () => {
               />
             </div>
 
-            {/* Quick Status Changers */}
-            <div className="flex items-center space-x-2 text-xs">
-              <span className="font-semibold text-slate-500">Change Status:</span>
-              {(['RESOLVED', 'CLOSED'].includes(selectedTicket.status)
-                ? ['REOPENED', ...(selectedTicket.status === 'RESOLVED' ? ['CLOSED'] : [])]
-                : ['IN_PROGRESS', 'PENDING_USER', 'RESOLVED', 'CLOSED']
-              ).map((st) => (
-                <button
-                  key={st}
-                  onClick={() => handleUpdateStatus(st)}
-                  className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 hover:text-blue-600 rounded text-[11px] font-semibold"
+            {/* Ticket Attachments */}
+            <AttachmentVault entityType="TICKET" entityId={selectedTicket.id} title="Ticket Screenshots & Attachments" />
+
+            {/* Assigned Engineer & Quick Status Changers */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-slate-500">Assigned Engineer:</span>
+                <select
+                  value={(selectedTicket as any).assignedEngineerId || selectedTicket.assignedEngineer?.id || ''}
+                  onChange={(e) => handleAssignEngineer(e.target.value)}
+                  className="px-2.5 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
                 >
-                  Mark {st.replace('_', ' ')}
-                </button>
-              ))}
+                  <option value="">-- Unassigned --</option>
+                  {engineers.map((eng) => (
+                    <option key={eng.id} value={eng.id}>
+                      {eng.firstName} {eng.lastName} ({eng.role?.displayName || eng.username})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold text-slate-500">Status:</span>
+                {(['RESOLVED', 'CLOSED'].includes(selectedTicket.status)
+                  ? ['REOPENED', ...(selectedTicket.status === 'RESOLVED' ? ['CLOSED'] : [])]
+                  : ['IN_PROGRESS', 'PENDING_USER', 'PENDING_VENDOR', 'RESOLVED', 'CLOSED']
+                ).map((st) => (
+                  <button
+                    key={st}
+                    onClick={() => handleUpdateStatus(st)}
+                    className="px-2 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 hover:text-blue-600 rounded text-[11px] font-semibold"
+                  >
+                    {st.replace('_', ' ')}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Comments Thread */}
@@ -627,10 +678,21 @@ export const TicketsPage: React.FC = () => {
                   (selectedTicket.comments || []).map((c: any) => (
                     <div
                       key={c.id}
-                      className="p-2.5 bg-slate-50 dark:bg-slate-800 rounded-lg text-xs space-y-1"
+                      className={`p-2.5 rounded-lg text-xs space-y-1 ${
+                        c.isInternal
+                          ? 'bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60'
+                          : 'bg-slate-50 dark:bg-slate-800'
+                      }`}
                     >
                       <div className="flex items-center justify-between font-semibold text-slate-800 dark:text-slate-200">
-                        <span>{c.authorName}</span>
+                        <span className="flex items-center gap-1.5">
+                          <span>{c.authorName}</span>
+                          {c.isInternal && (
+                            <span className="px-1.5 py-0.5 bg-amber-200/80 dark:bg-amber-900 text-amber-900 dark:text-amber-200 rounded text-[9px] font-bold uppercase">
+                              Internal Note
+                            </span>
+                          )}
+                        </span>
                         <span className="text-[10px] text-slate-400">
                           {new Date(c.createdAt).toLocaleTimeString()}
                         </span>
@@ -642,21 +704,32 @@ export const TicketsPage: React.FC = () => {
               </div>
 
               {/* Add Comment Input */}
-              <form onSubmit={handleAddComment} className="flex items-center space-x-2 pt-2">
-                <input
-                  type="text"
-                  value={newComment}
-                  onChange={(e) => setNewComment(e.target.value)}
-                  placeholder="Post response or internal troubleshooting note..."
-                  className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
-                />
-                <button
-                  type="submit"
-                  disabled={!newComment.trim()}
-                  className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
-                >
-                  Post
-                </button>
+              <form onSubmit={handleAddComment} className="space-y-2 pt-2">
+                <div className="flex items-center space-x-2">
+                  <input
+                    type="text"
+                    value={newComment}
+                    onChange={(e) => setNewComment(e.target.value)}
+                    placeholder={isInternalNote ? 'Internal IT troubleshooting note (hidden from employee)...' : 'Public response visible to requester...'}
+                    className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!newComment.trim()}
+                    className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
+                  >
+                    Post
+                  </button>
+                </div>
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isInternalNote}
+                    onChange={(e) => setIsInternalNote(e.target.checked)}
+                    className="rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                  />
+                  <span>Mark as internal engineer note (hidden from requester in Employee Portal)</span>
+                </label>
               </form>
             </div>
           </div>

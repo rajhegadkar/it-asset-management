@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { api } from '../api/client.js';
+import { api, apiErrorMessage } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.js';
 import { AssetAssignment, Ticket } from '../types/index.js';
 import { StatusBadge } from '../components/StatusBadge.js';
 import { HandoverSignModal } from '../components/HandoverSignModal.js';
 import { Modal } from '../components/Modal.js';
-import { AssetTrackerModal } from '../components/AssetTrackerModal.js';
+import { AttachmentVault } from '../components/AttachmentVault.js';
+import { CustomFieldRenderer } from '../customization/CustomFieldRenderer.js';
+import { CustomFieldDisplay } from '../customization/CustomFieldDisplay.js';
 import {
   Laptop,
   Download,
@@ -20,6 +22,7 @@ import {
   Search,
   Tag,
   X,
+  MessageSquare,
 } from 'lucide-react';
 import { notify } from '../components/ui/dialogs.js';
 
@@ -33,13 +36,17 @@ export const EmployeePortalPage: React.FC = () => {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [trackerOpen, setTrackerOpen] = useState(false);
-  const [trackTag, setTrackTag] = useState('');
+  const [inspectAsset, setInspectAsset] = useState<any | null>(null);
 
   // Modals state
   const [signModalOpen, setSignModalOpen] = useState(false);
   const [ticketModalOpen, setTicketModalOpen] = useState(false);
   const [selectedAssignment, setSelectedAssignment] = useState<AssetAssignment | null>(null);
+  const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
+  const [ticketDetailLoading, setTicketDetailLoading] = useState(false);
+  const [replyText, setReplyText] = useState('');
+  const [replySubmitting, setReplySubmitting] = useState(false);
+  const [ticketCustomFields, setTicketCustomFields] = useState<Record<string, any>>({});
 
   const [ticketForm, setTicketForm] = useState({
     subject: '',
@@ -95,11 +102,45 @@ export const EmployeePortalPage: React.FC = () => {
       await api.post('/tickets', {
         ...ticketForm,
         requesterId: user?.employeeProfile?.id,
+        customFields: Object.keys(ticketCustomFields).length > 0 ? ticketCustomFields : undefined,
       });
       setTicketModalOpen(false);
+      setTicketCustomFields({});
+      setTicketForm({ subject: '', description: '', category: 'HARDWARE', priority: 'MEDIUM', assetId: '' });
       fetchMyData();
-    } catch {
-      notify('Failed to raise ticket');
+    } catch (err: any) {
+      notify(apiErrorMessage(err, 'Failed to raise ticket'));
+    }
+  };
+
+  const handleOpenTicket = async (t: Ticket) => {
+    setSelectedTicket(t);
+    setTicketDetailLoading(true);
+    setReplyText('');
+    try {
+      const res = await api.get(`/tickets/${t.id}`);
+      if (res.data?.data) setSelectedTicket(res.data.data);
+    } catch (err: any) {
+      notify(apiErrorMessage(err, 'Failed to load ticket conversation'));
+    } finally {
+      setTicketDetailLoading(false);
+    }
+  };
+
+  const handlePostReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTicket || !replyText.trim()) return;
+    setReplySubmitting(true);
+    try {
+      await api.post(`/tickets/${selectedTicket.id}/comments`, { comment: replyText.trim() });
+      setReplyText('');
+      const res = await api.get(`/tickets/${selectedTicket.id}`);
+      if (res.data?.data) setSelectedTicket(res.data.data);
+      fetchMyData();
+    } catch (err: any) {
+      notify(apiErrorMessage(err, 'Failed to send reply'));
+    } finally {
+      setReplySubmitting(false);
     }
   };
 
@@ -194,15 +235,12 @@ export const EmployeePortalPage: React.FC = () => {
                       </span>
                       <button
                         type="button"
-                        onClick={() => {
-                          setTrackTag(asg.asset?.assetTag || asg.asset?.assetId || '');
-                          setTrackerOpen(true);
-                        }}
+                        onClick={() => setInspectAsset(asg.asset)}
                         className="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 text-blue-600 dark:text-blue-400 rounded text-[11px] font-semibold border border-blue-200 dark:border-blue-800/60 inline-flex items-center space-x-1"
-                        title="Track and inspect asset lifecycle"
+                        title="View equipment specifications"
                       >
                         <Tag className="w-3 h-3" />
-                        <span>Track</span>
+                        <span>Specs</span>
                       </button>
                     </div>
                     <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1.5">
@@ -309,18 +347,24 @@ export const EmployeePortalPage: React.FC = () => {
                 <th className="py-3 px-4">Priority</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4">Date Raised</th>
+                <th className="py-3 px-4 text-right">Details</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {tickets.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-500">
+                  <td colSpan={6} className="py-8 text-center text-slate-500">
                     No support tickets requested.
                   </td>
                 </tr>
               ) : (
                 tickets.map((t) => (
-                  <tr key={t.id}>
+                  <tr
+                    key={t.id}
+                    onClick={() => handleOpenTicket(t)}
+                    className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
+                    data-testid={`portal-ticket-row-${t.ticketNumber}`}
+                  >
                     <td className="py-3 px-4 font-mono font-bold text-blue-600 dark:text-blue-400">
                       {t.ticketNumber}
                     </td>
@@ -335,6 +379,18 @@ export const EmployeePortalPage: React.FC = () => {
                     </td>
                     <td className="py-3 px-4 text-slate-500">
                       {new Date(t.createdAt).toLocaleDateString()}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenTicket(t);
+                        }}
+                        className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 hover:text-blue-600 rounded text-[11px] font-semibold"
+                      >
+                        View / Reply
+                      </button>
                     </td>
                   </tr>
                 ))
@@ -406,6 +462,8 @@ export const EmployeePortalPage: React.FC = () => {
             />
           </div>
 
+          <CustomFieldRenderer entity="TICKET" values={ticketCustomFields} onChange={setTicketCustomFields} />
+
           <div className="flex justify-end space-x-2 pt-4 border-t border-slate-200 dark:border-slate-800">
             <button
               type="button"
@@ -424,12 +482,108 @@ export const EmployeePortalPage: React.FC = () => {
         </form>
       </Modal>
 
-      {/* Asset Tracker Modal */}
-      <AssetTrackerModal
-        isOpen={trackerOpen}
-        onClose={() => setTrackerOpen(false)}
-        initialQuery={trackTag}
-      />
+      {/* Ticket Thread & Reply Modal (Employee Portal) */}
+      {selectedTicket && (
+        <Modal
+          isOpen={!!selectedTicket}
+          onClose={() => setSelectedTicket(null)}
+          title={`Support Ticket — ${selectedTicket.ticketNumber}`}
+          maxWidth="2xl"
+        >
+          <div className="space-y-4 text-xs">
+            <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{selectedTicket.subject}</h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Created {new Date(selectedTicket.createdAt).toLocaleString()}
+                  {selectedTicket.assignedEngineer
+                    ? ` • Assigned to ${selectedTicket.assignedEngineer.firstName} ${selectedTicket.assignedEngineer.lastName}`
+                    : ' • Pending IT assignment'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <StatusBadge status={selectedTicket.priority} type="priority" />
+                <StatusBadge status={selectedTicket.status} />
+              </div>
+            </div>
+
+            <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl text-slate-700 dark:text-slate-300">
+              <p className="font-semibold text-slate-900 dark:text-slate-100 mb-1">Description</p>
+              <p className="whitespace-pre-wrap">{selectedTicket.description}</p>
+            </div>
+
+            <CustomFieldDisplay customFields={selectedTicket.customFields} entity="TICKET" title="Ticket Attributes" />
+
+            <AttachmentVault entityType="TICKET" entityId={selectedTicket.id} title="Screenshots & Diagnostic Files" />
+
+            <div className="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <h4 className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                <MessageSquare className="w-3.5 h-3.5 text-blue-600" />
+                <span>Support Conversation ({(selectedTicket.comments || []).length})</span>
+              </h4>
+              {ticketDetailLoading ? (
+                <p className="text-slate-400 italic">Loading messages...</p>
+              ) : (selectedTicket.comments || []).length === 0 ? (
+                <p className="text-slate-400 italic">No staff responses posted yet.</p>
+              ) : (
+                <div className="space-y-2 max-h-56 overflow-y-auto">
+                  {(selectedTicket.comments || []).map((c: any) => (
+                    <div key={c.id} className="p-2.5 bg-slate-50 dark:bg-slate-800 rounded-lg space-y-1">
+                      <div className="flex items-center justify-between font-semibold text-slate-800 dark:text-slate-200">
+                        <span>{c.authorName}</span>
+                        <span className="text-[10px] text-slate-400">{new Date(c.createdAt).toLocaleString()}</span>
+                      </div>
+                      <p className="text-slate-600 dark:text-slate-300 text-[11px] whitespace-pre-wrap">{c.comment}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <form onSubmit={handlePostReply} className="flex items-center gap-2 pt-2">
+                <input
+                  type="text"
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  placeholder="Write a reply or clarification for IT support..."
+                  className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
+                />
+                <button
+                  type="submit"
+                  disabled={!replyText.trim() || replySubmitting}
+                  className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold disabled:opacity-50"
+                >
+                  {replySubmitting ? 'Sending...' : 'Send Reply'}
+                </button>
+              </form>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Read-only Assigned Equipment Summary Modal */}
+      {inspectAsset && (
+        <Modal
+          isOpen={!!inspectAsset}
+          onClose={() => setInspectAsset(null)}
+          title={`Equipment Specs — ${inspectAsset.assetTag || inspectAsset.assetId}`}
+          maxWidth="md"
+        >
+          <div className="space-y-3 text-xs">
+            <div>
+              <h4 className="font-bold text-sm text-slate-900 dark:text-white">{inspectAsset.name}</h4>
+              <p className="text-slate-500">Serial Number: <span className="font-mono">{inspectAsset.serialNumber}</span></p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
+              <div><span className="text-slate-400 block">Manufacturer</span><strong>{inspectAsset.manufacturer || 'Standard'}</strong></div>
+              <div><span className="text-slate-400 block">Model</span><strong>{inspectAsset.model || 'N/A'}</strong></div>
+              <div><span className="text-slate-400 block">Processor</span><strong>{inspectAsset.cpu || 'N/A'}</strong></div>
+              <div><span className="text-slate-400 block">RAM / Storage</span><strong>{inspectAsset.ram || 'N/A'} / {inspectAsset.storage || 'N/A'}</strong></div>
+              <div><span className="text-slate-400 block">Operating System</span><strong>{inspectAsset.operatingSystem || 'N/A'}</strong></div>
+              <div><span className="text-slate-400 block">Warranty End</span><strong>{inspectAsset.warrantyEnd ? new Date(inspectAsset.warrantyEnd).toLocaleDateString() : 'N/A'}</strong></div>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 };

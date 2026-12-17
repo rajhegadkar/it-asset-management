@@ -81,7 +81,9 @@ export class CustomizationExportImport {
   static async resetAllDefaults(): Promise<void> {
     await Promise.all([
       BrandingEngine.resetBranding(),
+      NumberingEngine.resetSchemes(),
       WorkflowStatusEngine.resetStatuses(),
+      EmailTemplateEngine.resetTemplates(),
       PdfTemplateEngine.resetConfig(),
       FeatureFlagsEngine.resetFlags(),
       CustomFieldsEngine.resetFields(),

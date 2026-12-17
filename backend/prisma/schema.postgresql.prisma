@@ -138,6 +138,7 @@ model Employee {
   employmentStatus String            @default("ACTIVE") // ACTIVE, PROBATION, NOTICE_PERIOD, TERMINATED, RESIGNED
   costCenter       String?
   profilePhoto     String?
+  customFields     String?           // JSON string for employee custom fields
   userId           String?           @unique
   user             User?             @relation(fields: [userId], references: [id])
   organizationId   String?
@@ -476,6 +477,7 @@ model Ticket {
   closedAt           DateTime?
   firstResponseAt    DateTime?
   slaBreachNotifiedAt DateTime?
+  customFields       String?         // JSON string for ticket custom fields
   organizationId     String?
   organization       Organization?   @relation(fields: [organizationId], references: [id])
   createdAt          DateTime        @default(now())
@@ -522,6 +524,7 @@ model MaintenanceRecord {
   downtimeHours   Float?   @default(0.0)
   warrantyCovered Boolean  @default(false)
   notes           String?
+  customFields    String?  // JSON string for maintenance custom fields
   organizationId  String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -545,6 +548,7 @@ model SoftwareLicense {
   vendor            Vendor?             @relation(fields: [vendorId], references: [id])
   contractNumber    String?
   renewalDate       DateTime?
+  customFields      String?             // JSON string for license custom fields
   organizationId    String?
   organization      Organization?       @relation(fields: [organizationId], references: [id])
   notes             String?
@@ -582,6 +586,7 @@ model Consumable {
   location       Location?               @relation(fields: [locationId], references: [id])
   vendorId       String?
   vendor         Vendor?                 @relation(fields: [vendorId], references: [id])
+  customFields   String?                 // JSON string for consumable custom fields
   organizationId String?
   organization   Organization?           @relation(fields: [organizationId], references: [id])
   createdAt      DateTime                @default(now())

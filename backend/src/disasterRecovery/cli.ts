@@ -16,7 +16,7 @@ async function main() {
   const args = process.argv.slice(2);
   const command = args[0] || 'help';
 
-  console.log('🛡️ IT Asset Management — Disaster Recovery CLI (v3.0.0)');
+  console.log('🛡️ IT Asset Management — Disaster Recovery CLI (v3.1.0)');
   console.log('========================================================\n');
 
   try {

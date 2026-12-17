@@ -1,10 +1,10 @@
 @echo off
 setlocal enabledelayedexpansion
-title IT Asset Management Platform - Launcher (v2.2.0)
+title IT Asset Management Platform - Launcher (v3.1.0)
 
 color 0B
 echo ===============================================================================
-echo     IT ASSET MANAGEMENT ENTERPRISE PLATFORM (v2.2.0)
+echo     IT ASSET MANAGEMENT ENTERPRISE PLATFORM (v3.1.0)
 echo                         SYSTEM LAUNCHER
 echo ===============================================================================
 echo.

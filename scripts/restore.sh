@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Linux Bash ITAM Disaster Recovery Restore Script (v3.0.0)
+# Linux Bash ITAM Disaster Recovery Restore Script (v3.1.0)
 # Usage: ./restore.sh <path-to-archive.itam-backup>
 
 set -e
@@ -15,7 +15,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="${SCRIPT_DIR}/../backend"
 
 echo "=========================================================="
-echo "🔄 ITAM ENTERPRISE DISASTER RECOVERY RESTORE (v3.0.0)"
+echo "🔄 ITAM ENTERPRISE DISASTER RECOVERY RESTORE (v3.1.0)"
 echo "=========================================================="
 
 if [[ "${BACKUP_ARCHIVE}" == *".itam-backup"* ]] && [ -f "${BACKEND_DIR}/src/disasterRecovery/cli.ts" ]; then

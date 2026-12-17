@@ -293,4 +293,86 @@ export class CustomFieldsEngine {
       }
     }
   }
+
+  /**
+   * Parses custom field input (JSON string or plain object) and validates against active field schemas.
+   */
+  static parseInput(raw: Record<string, any> | string | undefined | null): Record<string, any> {
+    if (!raw) return {};
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? { ...parsed } : {};
+      } catch {
+        return {};
+      }
+    }
+    return typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {};
+  }
+
+  /**
+   * Validates custom field values for any supported entity and returns the normalized object.
+   */
+  static async validateValues(
+    entity: CustomFieldEntity,
+    rawValues: Record<string, any> | string | undefined | null,
+    categoryId?: string | null
+  ): Promise<Record<string, any>> {
+    const allDefs = await this.getFields(entity);
+    const defs = allDefs.filter((d) => d.isActive !== false && (!d.categoryId || !categoryId || d.categoryId === categoryId));
+    const out = this.parseInput(rawValues);
+    const errors: Array<{ field: string; message: string }> = [];
+
+    for (const d of defs) {
+      let v = out[d.name];
+      const empty = v === undefined || v === null || v === '';
+      if (empty && d.defaultValue !== undefined && d.defaultValue !== '') {
+        const defOk = d.type !== 'select' || !d.options?.length || d.options.includes(String(d.defaultValue));
+        if (defOk) {
+          out[d.name] = d.defaultValue;
+          v = d.defaultValue;
+        }
+      }
+      if (v === undefined || v === null || v === '') {
+        if (d.required) errors.push({ field: `customFields.${d.name}`, message: `${d.label} is required` });
+        continue;
+      }
+      switch (d.type) {
+        case 'number':
+        case 'currency':
+          if (Number.isNaN(Number(v))) errors.push({ field: `customFields.${d.name}`, message: `${d.label} must be a number` });
+          else out[d.name] = Number(v);
+          break;
+        case 'date':
+          if (isNaN(new Date(v).getTime())) errors.push({ field: `customFields.${d.name}`, message: `${d.label} must be a valid date` });
+          break;
+        case 'checkbox':
+          out[d.name] = v === true || v === 'true' || v === 1 || v === '1';
+          break;
+        case 'select':
+          if (d.options && d.options.length && !d.options.includes(String(v))) {
+            const hits = d.options.filter((o: string) => o.toUpperCase().startsWith(String(v).toUpperCase()));
+            if (hits.length === 1) {
+              out[d.name] = hits[0];
+              break;
+            }
+          }
+          if (d.options && d.options.length && !d.options.includes(String(v))) {
+            errors.push({ field: `customFields.${d.name}`, message: `${d.label} must be one of: ${d.options.join(', ')}` });
+          }
+          break;
+        case 'email':
+          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(v))) errors.push({ field: `customFields.${d.name}`, message: `${d.label} must be an e-mail address` });
+          break;
+        case 'url':
+          if (!/^https?:\/\//i.test(String(v))) errors.push({ field: `customFields.${d.name}`, message: `${d.label} must start with http:// or https://` });
+          break;
+      }
+    }
+
+    if (errors.length) {
+      throw { statusCode: 400, message: 'Custom field validation failed', code: 'VALIDATION_ERROR', errors };
+    }
+    return out;
+  }
 }

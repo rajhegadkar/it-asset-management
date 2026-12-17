@@ -1,13 +1,13 @@
-<#
+﻿<#
 .SYNOPSIS
-    IT Asset Management Suite - PowerShell Launcher (v2.2.0)
+    IT Asset Management Suite - PowerShell Launcher (v3.1.0)
 #>
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $ScriptDir
 
 Write-Host "===============================================================================" -ForegroundColor Cyan
-Write-Host "     IT ASSET MANAGEMENT ENTERPRISE PLATFORM (v2.2.0)" -ForegroundColor Cyan
+Write-Host "     IT ASSET MANAGEMENT ENTERPRISE PLATFORM (v3.1.0)" -ForegroundColor Cyan
 Write-Host "                         SYSTEM LAUNCHER" -ForegroundColor Yellow
 Write-Host "===============================================================================" -ForegroundColor Cyan
 Write-Host ""

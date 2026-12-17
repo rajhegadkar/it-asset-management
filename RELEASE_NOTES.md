@@ -1,49 +1,35 @@
-# 🚀 Release Notes — Version 3.0.0 (v3.0.0)
+# 🚀 Release Notes — Version 3.1.0 (v3.1.0)
 
 ## Overview
-Enterprise IT Asset Management Platform (ITAM) **v3.0.0** is a major milestone release. This release brings comprehensive security hardening across all layers, completes full audit issue resolution, introduces atomic sequence generation, implements multi-cloud disaster recovery drivers, and provides 1-touch turnkey scripts for Windows, Linux, and macOS.
+Enterprise IT Asset Management Platform (ITAM) **v3.1.0** resolves all Tier-1 UI/backend disconnects identified during the v3 software audit and adds automated asset depreciation & Net Book Value (NBV) reporting, a polymorphic document Attachment Vault, self-service TOTP 2FA enrollment with admin policy gating, HTML5 canvas handover signatures, and a granular Role & Permission Matrix UI.
 
 ---
 
-## 🔒 Security Hardening (Audit Remediations)
+## ✨ New Features & Enterprise Capabilities
 
-- **S1 (Zero Credential Leakage):** Completely eliminated password hashes and 2FA secrets from all API responses via Prisma `select` projections and outbound sanitization middleware.
-- **S2 (Protected System Settings):** Restricted `/system/settings` exclusively to Super Administrators. SMTP secrets, cloud credentials, and license keys are AES-256-GCM encrypted at rest in the database and masked (`••••••••`) in the UI.
-- **S3, S8, S11 (Role-Based Access Control & Tenant Isolation):** Enforced server-side role and ownership verification. Employees can only access their assigned hardware, tickets, and profile. Internal ticket notes are hidden from requesters.
-- **S4 (Safe File Restorations):** Backup restore handlers strictly sanitize and reject any target file path residing outside the designated upload directory.
-- **S5 (Workflow-Enforced State Transitions):** Enforced strict Zod input schemas on all mutation endpoints. Custody changes, asset archiving, and equipment disposal can only be performed via authorized multi-step audit workflows.
-- **S6 (Production Secret Guarding):** Production environments refuse to start if placeholder JWT secrets are detected. Demo quick-switchers and pre-filled passwords are automatically compiled out in production builds. Forced password change is enforced on initial sign-in for seeded accounts in production.
-- **S7 (Tamper-Proof Digital Signatures):** Asset handover certificates can only be signed by the verified assignee with biometric/touch stylus data; witnessed in-person staff signatures require explicit audit logging. Duplicate or post-return signing attempts are rejected with 409 Conflict.
-- **S9 (Authenticated Ticket Dispatch):** Employees submit support requests with strictly verified user identities, removing arbitrary email or fallback requester spoofing.
-- **S10 (Encrypted Software Licenses):** Product activation keys and enterprise software license credentials are encrypted at rest with AES-256-GCM and restricted to Administrator roles.
-- **S12 (2FA Hardening):** Re-keying TOTP tokens requires current password verification; failed 2FA verification attempts increment brute-force lockout counters; added secure emergency recovery codes and revocation endpoints.
-- **S13 (Token Revocation & Refresh Rotation):** Implemented cryptographic refresh token rotation and real-time session invalidation on password change, role demotion, or administrative logout. Deprecated URL-based authentication tokens.
-- **S14 (Network Boundary & Rate Limiting):** Enforced strict CORS origin allow-lists, dedicated authentication brute-force rate limits (IP + username), and opt-in reverse proxy trust flags (`TRUST_PROXY=1`).
-- **S15 (Dependency Remediation):** Upgraded critical parsing libraries (`xlsx` to 0.20.3, `multer` to 2.x) resolving upstream CVEs.
+- **Depreciation & Net Book Value (NBV) Ledger:** Supports Straight-Line (`SLN`) and Double-Declining Balance (`DDB`) schedules via `GET /api/v1/reports/depreciation`, CSV/XLSX `depreciation` exports, per-asset NBV breakdown cards on Asset Detail, and the interactive **Book Value & Depreciation** tab in Reports.
+- **Polymorphic Attachment Vault:** Secure multipart upload, download, and deletion (`/api/v1/attachments/*`) with RBAC/ticket ownership checks and path-traversal guards across **Assets**, **Tickets**, **Employee Portal**, **Maintenance**, and **Software Licenses**.
+- **Self-Service 2FA Enrollment & Enforcement:** New **Account Security** modal (`Security2FAModal`) generating TOTP setup QR codes (`qrCodeDataUrl`), plus `2FA_SETUP_REQUIRED` policy enforcement for `IT_ADMIN` and `SUPPORT_ENGINEER` when `require2faAllAdmins` is enabled.
+- **HTML5 Canvas Handover Signatures:** Digital stylus/pointer `<canvas>` signature pad (`HandoverSignModal`) producing PNG data URLs embedded directly in PDF custody handover certificates alongside configurable terms.
+- **Granular Role & Permission Matrix UI:** Manage role-to-permission assignments (`GET /api/v1/system/roles`, `PUT /api/v1/system/roles/:id/permissions`) directly under **Settings → Roles & Permissions**.
 
 ---
 
-## 🐛 Bug Fixes & Stability Improvements
+## 🐛 Bug Fixes & Audit Remediations
 
-- **B1 (Asset Transfers):** Direct asset-to-asset transfers now atomically terminate the prior holder's active assignment with full historical timestamps and generate a pending handover signature request for the receiving employee.
-- **B2 (Concurrency & Transactions):** Allocation, return, transfer, disposal, license seat claims, and inventory movements now execute within atomic database transactions with optimistic locking to eliminate race conditions and double allocations.
-- **B3 (Atomic Numbering):** Asset tags, model numbers, and ticket codes now leverage an atomic sequence generator (`NumberSequence`) to guarantee unique, gapless, sequential numbering without race-condition collisions.
-- **B4 (Disaster Recovery Restore):** Database restore routine dynamically reads the connection string from `DATABASE_URL`, gracefully terminates existing connection pools before swapping SQLite database files, and restores PostgreSQL databases table-by-table.
-- **B5, B6 (Auth Token Management):** Unified frontend storage key handling for authentication tokens and implemented seamless silent refresh for expired access tokens without disrupting user navigation.
-- **B7–B17 (Business Logic):** Added comprehensive validation for asset check-in/check-out; enforced maintenance completion workflows; prevented negative consumable quantities; implemented strict ticket lifecycle state machines with SLA tracking; fixed import CSV parser category resolution; converted database foreign key conflicts to clean 409 responses; unified case-insensitive search queries across both PostgreSQL and SQLite.
-- **SPA Routing:** Configured Vite base path to `'/'` to ensure deep/nested routing works on production reverse proxies and CDN deployments without blank screen issues.
-
----
-
-## 🌟 Major Subsystem Enhancements
-
-1. **Enterprise Cloud Disaster Recovery:** Automated off-site backups to Amazon S3, Cloudflare R2, MinIO, WebDAV, Google Drive, and OneDrive with AES-256-GCM encryption and HMAC-SHA256 integrity verification.
-2. **Cryptographic Audit Log:** Full write transaction history with SHA-256 tamper-evident hash chaining.
-3. **Turnkey Setup Scripts:** Added one-touch automated setup and start scripts (`setup.bat`, `setup.ps1`, `setup.sh`, `start.bat`, `start.ps1`, `start.sh`) for Windows, Linux, and macOS.
-4. **Customization Engine:** Full support for custom asset attributes, custom lifecycle statuses, email templates, and system feature flags.
+- **Full-Fleet Valuation KPI:** Server-side `prisma.asset.aggregate` keeps Fleet Valuation accurate across all pages instead of summing only the current paginated page.
+- **Non-Asset Custom Fields Persistence:** Added `customFields` schema columns (SQLite & PostgreSQL), shared validation (`CustomFieldsEngine.validateValues()`), and dynamic UI fields/displays for **Employees**, **Tickets**, **Maintenance**, **Licenses**, and **Consumables**.
+- **Asset Dispose / Retire UI & Edit Status Filtering:** Added in-UI Dispose (`AssetDisposeModal`) and Retire & Archive workflows across Assets and Asset Detail, and removed workflow-only statuses (`ASSIGNED`, `DISPOSED`, `RETIRED`) from manual Edit dropdowns.
+- **Reports Columns Overhaul:** Fixed `Custody Allocations` and all report tabs to render human-readable asset tags, equipment names, employee names, dates, and financial costs instead of raw UUIDs.
+- **Employee Portal Enhancements:** Added clickable Ticket Thread & Reply modals with Attachment Vault, replaced staff-only tracker buttons with a read-only Equipment Specs modal (eliminating employee 403 errors), and hid the barcode scanner trigger for `EMPLOYEE` accounts.
+- **Helpdesk Triage, Scheduler & Settings Completeness:**
+  - Added `PENDING_USER`, `PENDING_VENDOR`, and `REOPENED` filters, assignee dropdown (`GET /tickets/assignees`), and `isInternal` engineer-only notes on `TicketsPage`.
+  - Added **Verify Integrity Chain** button under Settings → Immutable Audit Logs, Vendor/Location CSV bulk imports, `NumberingEngine` sync, and sidebar **Disaster Recovery** routing (`/backup`).
+  - Fixed `"00:00"` midnight scheduler parsing, license-expiry alert deduplication/active-admin filtering, `LOW_STOCK` notification category routing, and ensured `resetAllDefaults()` resets numbering schemes and email templates.
 
 ---
 
-## 🧪 Verification
-- Backend Unit & Integration Tests: **64 / 64 passing** (100%)
-- PostgreSQL & SQLite compatibility verified
+## 🧪 Verification Summary
+- **Backend Automated Tests (`jest --runInBand`):** **4 suites passed (79 / 79 tests passing)** covering Security & RBAC, ITAM workflows, Custom Fields, and v3.1 enhancements.
+- **Production Builds:** Backend (`tsc`) and Frontend (`tsc && vite build`) compile cleanly with zero errors.
+- **Live Browser End-to-End Check:** Verified across Super Admin and Employee Portal flows with zero console or HTTP 4xx/5xx errors.

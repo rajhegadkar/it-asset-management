@@ -15,6 +15,7 @@ export const pageLoaders = {
   '/reports': () => import('./pages/ReportsPage.js'),
   '/settings': () => import('./pages/SettingsPage.js'),
   '/customization': () => import('./customization/CustomizationCenterPage.js'),
+  '/backup': () => import('./customization/CustomizationCenterPage.js'),
   '/portal/my-assets': () => import('./pages/EmployeePortalPage.js'),
 } as const;
 

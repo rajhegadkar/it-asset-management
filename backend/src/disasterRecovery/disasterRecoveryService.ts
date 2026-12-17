@@ -28,12 +28,17 @@ import { CloudStorageConfig, BackupManifest, BackupHistoryItem, RestoreResult } 
 const BACKUP_DIR = path.resolve(process.cwd(), process.env.BACKUP_DIR || 'backups');
 const UPLOADS_DIR = path.resolve(process.cwd(), env.UPLOAD_DIR || 'uploads');
 
-/** Path of the live SQLite file, taken from DATABASE_URL (not guessed from the working directory). */
+/** Path of the live SQLite file, checking both cwd-relative and Prisma schema-relative paths. */
 function sqliteDbPath(): string | null {
   const url = env.DATABASE_URL || '';
   if (!url.startsWith('file:')) return null;
   const p = url.slice(5).split('?')[0];
-  return path.isAbsolute(p) ? p : path.resolve(process.cwd(), p);
+  if (path.isAbsolute(p)) return p;
+  const direct = path.resolve(process.cwd(), p);
+  if (fs.existsSync(direct)) return direct;
+  const prismaRelative = path.resolve(process.cwd(), 'prisma', p);
+  if (fs.existsSync(prismaRelative)) return prismaRelative;
+  return prismaRelative;
 }
 
 const isPostgres = () => /^postgres(ql)?:/i.test(env.DATABASE_URL || '');
@@ -259,7 +264,7 @@ export class DisasterRecoveryService {
 
     const manifest: BackupManifest = {
       manifestVersion: '2.0.0',
-      systemVersion: '2.3.0',
+      systemVersion: '3.1.0',
       backupId,
       timestamp: new Date().toISOString(),
       environment: env.NODE_ENV,

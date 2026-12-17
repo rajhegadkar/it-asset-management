@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 import { prisma } from '../config/db.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 import { maintenanceMode } from './featureGate.js';
+import { FeatureFlagsEngine } from '../customization/featureFlagsEngine.js';
 
 export interface AuthenticatedUser {
   id: string;
@@ -80,6 +81,23 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
     // Accounts created with a default/temporary password must change it before using the app
     if (user.mustChangePassword && !req.originalUrl.startsWith('/api/v1/auth/')) {
       return ApiResponse.error(res, 'You must change your password before continuing.', 403, 'PASSWORD_CHANGE_REQUIRED');
+    }
+
+    // Enforce global 2FA policy for IT Admins & Support Engineers when toggled on in Customization Center
+    const gated2faRoles = ['IT_ADMIN', 'SUPPORT_ENGINEER'];
+    const exemptFrom2faGate =
+      req.originalUrl.startsWith('/api/v1/auth/') ||
+      (req.method === 'GET' && ['/api/v1/customization/branding', '/api/v1/customization/features', '/api/v1/health'].some((p) => req.originalUrl.startsWith(p)));
+    if (!user.twoFactorEnabled && gated2faRoles.includes(user.role.name) && !exemptFrom2faGate) {
+      const flags = await FeatureFlagsEngine.getFlags();
+      if (flags.require2faAllAdmins) {
+        return ApiResponse.error(
+          res,
+          'Two-Factor Authentication (2FA) setup is mandatory for IT staff accounts.',
+          403,
+          '2FA_SETUP_REQUIRED'
+        );
+      }
     }
 
     req.user = {

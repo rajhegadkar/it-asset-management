@@ -26,6 +26,9 @@ export interface User {
     employeeId: string;
     departmentId?: string;
   };
+  twoFactorEnabled?: boolean;
+  mustChangePassword?: boolean;
+  mustSetup2FA?: boolean;
 }
 
 export interface AssetCategory {
@@ -149,6 +152,25 @@ export interface Asset {
   handoverStatus?: string;
   notes?: string;
   customFields?: Record<string, any> | string;
+  expectedLifeYears?: number;
+  disposalDate?: string;
+  disposalReason?: string;
+  disposalMethod?: string;
+  disposalValue?: number;
+  depreciation?: {
+    purchaseCost: number;
+    expectedLifeYears: number;
+    salvageValue: number;
+    method: string;
+    elapsedMonths: number;
+    remainingMonths: number;
+    monthlyDepreciation: number;
+    annualDepreciation: number;
+    accumulatedDepreciation: number;
+    netBookValue: number;
+    depreciationPercent: number;
+    fullyDepreciated: boolean;
+  };
   isArchived: boolean;
   createdAt: string;
   updatedAt: string;
@@ -199,6 +221,7 @@ export interface SoftwareLicense {
   renewalDate?: string;
   contractNumber?: string;
   notes?: string;
+  customFields?: Record<string, any> | string;
   assignments?: Array<{
     id: string;
     employee?: Employee;
@@ -216,6 +239,9 @@ export interface Consumable {
   minQuantity: number;
   maxQuantity: number;
   unitCost?: number;
+  locationId?: string;
+  vendorId?: string;
+  customFields?: Record<string, any> | string;
   location?: Location;
   vendor?: Vendor;
 }

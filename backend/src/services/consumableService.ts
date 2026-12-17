@@ -1,6 +1,7 @@
 import { prisma } from '../config/db.js';
 import { ci } from '../utils/dbCompat.js';
 import { sendTemplatedEmail } from './notificationTemplates.js';
+import { CustomFieldsEngine } from '../customization/customFieldsEngine.js';
 import { z } from 'zod';
 
 const intLike = z.union([z.number(), z.string()]).optional().nullable().transform((v) => (v === '' || v == null ? undefined : Number(v)));
@@ -17,6 +18,7 @@ export const consumableSchema = z.object({
   unitCost: intLike,
   locationId: z.string().optional().nullable(),
   vendorId: z.string().optional().nullable(),
+  customFields: z.union([z.record(z.any()), z.string()]).optional().nullable(),
 });
 
 export const transactionSchema = z.object({
@@ -53,7 +55,7 @@ async function alertLowStock(item: { id: string; name: string; itemCode: string;
       })),
     });
   }
-  await sendTemplatedEmail('LOW_STOCK', undefined, admins.map((a) => a.email), {
+  await sendTemplatedEmail('LOW_STOCK', 'expiry', admins.map((a) => a.email), {
     itemName: item.name,
     itemCode: item.itemCode,
     currentStock: newStock,
@@ -102,6 +104,7 @@ export class ConsumableService {
     checkInt(maxQuantity, 'Maximum quantity');
     if (maxQuantity < minQuantity) throw { statusCode: 400, message: 'Maximum quantity must be at least the minimum', code: 'VALIDATION_ERROR' };
     if (!Number.isFinite(unitCost) || unitCost < 0) throw { statusCode: 400, message: 'Unit cost must be a positive number', code: 'VALIDATION_ERROR' };
+    const cf = await CustomFieldsEngine.validateValues('CONSUMABLE', input.customFields);
 
     return await prisma.consumable.create({
       data: {
@@ -114,6 +117,7 @@ export class ConsumableService {
         unitCost,
         locationId: input.locationId || null,
         vendorId: input.vendorId || null,
+        customFields: Object.keys(cf).length ? JSON.stringify(cf) : null,
       },
     });
   }
@@ -211,6 +215,10 @@ export class ConsumableService {
     }
     if (input.locationId !== undefined) data.locationId = input.locationId || null;
     if (input.vendorId !== undefined) data.vendorId = input.vendorId || null;
+    if (input.customFields !== undefined) {
+      const cf = await CustomFieldsEngine.validateValues('CONSUMABLE', input.customFields);
+      data.customFields = Object.keys(cf).length ? JSON.stringify(cf) : null;
+    }
 
     const newStock = input.stockQuantity ?? input.currentStock;
     if (newStock !== undefined) {

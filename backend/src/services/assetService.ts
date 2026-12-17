@@ -63,6 +63,7 @@ export interface CreateAssetInput {
 
 import { NumberingEngine } from '../customization/numberingEngine.js';
 import { PdfTemplateEngine } from '../customization/pdfTemplateEngine.js';
+import { computeAssetDepreciation } from './depreciationService.js';
 
 // Statuses that may only be set through their workflow endpoints (allocate / return / dispose / archive)
 const WORKFLOW_ONLY_STATUSES = ['ASSIGNED', 'DISPOSED', 'RETIRED'];
@@ -76,51 +77,7 @@ export async function validAssetStatuses(): Promise<string[]> {
 
 /** Validates custom field values against the definitions configured for ASSET in the Customization Center. */
 export async function validateCustomFields(values: Record<string, any> | undefined | null, categoryId?: string | null): Promise<Record<string, any>> {
-  const defs = (await CustomFieldsEngine.getFields('ASSET')).filter((d) => d.isActive !== false && (!d.categoryId || d.categoryId === categoryId));
-  const out: Record<string, any> = { ...(values || {}) };
-  const errors: Array<{ field: string; message: string }> = [];
-  for (const d of defs) {
-    let v = out[d.name];
-    const empty = v === undefined || v === null || v === '';
-    if (empty && d.defaultValue !== undefined && d.defaultValue !== '') {
-      // Apply the configured default only if it is itself valid (older configs had a default outside the option list)
-      const defOk = d.type !== 'select' || !d.options?.length || d.options.includes(String(d.defaultValue));
-      if (defOk) { out[d.name] = d.defaultValue; v = d.defaultValue; }
-    }
-    if ((v === undefined || v === null || v === '') ) {
-      if (d.required) errors.push({ field: `customFields.${d.name}`, message: `${d.label} is required` });
-      continue;
-    }
-    switch (d.type) {
-      case 'number':
-      case 'currency':
-        if (Number.isNaN(Number(v))) errors.push({ field: `customFields.${d.name}`, message: `${d.label} must be a number` });
-        else out[d.name] = Number(v);
-        break;
-      case 'date':
-        if (isNaN(new Date(v).getTime())) errors.push({ field: `customFields.${d.name}`, message: `${d.label} must be a valid date` });
-        break;
-      case 'checkbox':
-        out[d.name] = v === true || v === 'true' || v === 1 || v === '1';
-        break;
-      case 'select':
-        // Legacy short codes (e.g. "TIER_3" from an old default) map to the one option they abbreviate
-        if (d.options && d.options.length && !d.options.includes(String(v))) {
-          const hits = d.options.filter((o: string) => o.toUpperCase().startsWith(String(v).toUpperCase()));
-          if (hits.length === 1) { out[d.name] = hits[0]; break; }
-        }
-        if (d.options && d.options.length && !d.options.includes(String(v))) errors.push({ field: `customFields.${d.name}`, message: `${d.label} must be one of: ${d.options.join(', ')}` });
-        break;
-      case 'email':
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(v))) errors.push({ field: `customFields.${d.name}`, message: `${d.label} must be an e-mail address` });
-        break;
-      case 'url':
-        if (!/^https?:\/\//i.test(String(v))) errors.push({ field: `customFields.${d.name}`, message: `${d.label} must start with http:// or https://` });
-        break;
-    }
-  }
-  if (errors.length) throw { statusCode: 400, message: 'Custom field validation failed', code: 'VALIDATION_ERROR', errors };
-  return out;
+  return CustomFieldsEngine.validateValues('ASSET', values, categoryId);
 }
 
 const OPEN_TICKET_STATUSES = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'PENDING_USER', 'PENDING_VENDOR', 'REOPENED'];
@@ -205,8 +162,9 @@ export class AssetService {
     const orderBy: any = {};
     orderBy[safeSort(params.sortBy, SORTABLE, 'createdAt')] = safeOrder(params.sortOrder);
 
-    const [total, assets] = await Promise.all([
+    const [total, valuationAgg, assets] = await Promise.all([
       prisma.asset.count({ where }),
+      prisma.asset.aggregate({ where, _sum: { purchaseCost: true } }),
       prisma.asset.findMany({
         where,
         skip,
@@ -229,6 +187,7 @@ export class AssetService {
         page,
         limit,
         totalPages: Math.ceil(total / limit),
+        totalValuation: valuationAgg._sum.purchaseCost || 0,
       },
     };
   }
@@ -295,7 +254,10 @@ export class AssetService {
       throw { statusCode: 404, message: 'Asset not found with the provided identifier', code: 'ASSET_NOT_FOUND' };
     }
 
-    return asset;
+    return {
+      ...asset,
+      depreciation: computeAssetDepreciation(asset),
+    };
   }
 
   /**

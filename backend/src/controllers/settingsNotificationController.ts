@@ -6,7 +6,7 @@ import { ApiResponse } from '../utils/apiResponse.js';
 import { EmailService } from '../utils/emailService.js';
 import { BrandingEngine } from '../customization/brandingEngine.js';
 import { SecretBox, SECRET_MASK } from '../utils/secretBox.js';
-import { verifyAuditChain } from '../middlewares/audit.js';
+import { verifyAuditChain, logAuditEvent } from '../middlewares/audit.js';
 
 // Settings that hold secrets: encrypted at rest, masked on read
 const SECRET_SETTING_KEYS = new Set(['email.smtp_pass']);
@@ -129,7 +129,7 @@ export class SettingsNotificationController {
         'email.smtp_secure': smtpSecure ? 'true' : 'false',
         'email.smtp_user': smtpUser || '',
         'email.smtp_pass': SecretBox.encrypt(finalPass || ''),
-        'email.from_name': fromName || 'IT Asset Management v2.0',
+        'email.from_name': fromName || 'IT Asset Management',
         'email.from_email': fromEmail || 'noreply@itam.local',
         'email.enable_tls': enableTls !== false ? 'true' : 'false',
         'email.notifications_enabled': notificationsEnabled !== false ? 'true' : 'false',
@@ -280,7 +280,7 @@ export class SettingsNotificationController {
       const schedulerStatus = JobScheduler.getStatus();
       return ApiResponse.success(res, {
         status: 'UP',
-        version: '3.0.0',
+        version: '3.1.0',
         database: 'CONNECTED',
         scheduler: { active: schedulerStatus.active },
         demoMode: env.DEMO_MODE,
@@ -297,13 +297,81 @@ export class SettingsNotificationController {
       await prisma.$queryRaw`SELECT 1 as alive`;
       return ApiResponse.success(res, {
         status: 'UP',
-        version: '3.0.0',
+        version: '3.1.0',
         uptime: process.uptime(),
         database: 'CONNECTED',
         scheduler: JobScheduler.getStatus(),
         memoryUsage: process.memoryUsage(),
         timestamp: new Date().toISOString(),
       }, 'System health status');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // --- Role & Permission Matrix (Super Admin) ---
+  static async getRoles(req: Request, res: Response, next: NextFunction) {
+    try {
+      const [roles, permissions] = await Promise.all([
+        prisma.role.findMany({
+          include: {
+            permissions: { include: { permission: true } },
+            _count: { select: { users: true } },
+          },
+          orderBy: { name: 'asc' },
+        }),
+        prisma.permission.findMany({ orderBy: [{ module: 'asc' }, { code: 'asc' }] }),
+      ]);
+      return ApiResponse.success(
+        res,
+        {
+          roles: roles.map((r) => ({
+            id: r.id,
+            name: r.name,
+            displayName: r.displayName,
+            description: r.description,
+            isSystem: r.isSystem,
+            userCount: r._count.users,
+            permissionCodes: r.permissions.map((rp) => rp.permission.code),
+          })),
+          permissions,
+        },
+        'Roles and permissions retrieved'
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async updateRolePermissions(req: Request, res: Response, next: NextFunction) {
+    try {
+      const role = await prisma.role.findUnique({ where: { id: req.params.id } });
+      if (!role) return ApiResponse.error(res, 'Role not found', 404, 'ROLE_NOT_FOUND');
+      const permissionCodes: string[] = Array.isArray(req.body?.permissionCodes)
+        ? req.body.permissionCodes.filter((c: unknown) => typeof c === 'string')
+        : [];
+      const perms = await prisma.permission.findMany({ where: { code: { in: permissionCodes } } });
+
+      await prisma.$transaction(async (tx) => {
+        await tx.rolePermission.deleteMany({ where: { roleId: role.id } });
+        for (const p of perms) {
+          await tx.rolePermission.create({ data: { roleId: role.id, permissionId: p.id } });
+        }
+      });
+
+      void logAuditEvent({
+        action: 'SECURITY',
+        entity: 'RolePermission',
+        entityId: role.id,
+        newValues: { role: role.name, permissionCount: perms.length },
+        req,
+      });
+
+      return ApiResponse.success(
+        res,
+        { roleId: role.id, permissionCodes: perms.map((p) => p.code) },
+        `Updated ${perms.length} permissions for ${role.displayName}`
+      );
     } catch (error) {
       next(error);
     }

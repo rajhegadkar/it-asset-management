@@ -6,8 +6,12 @@ import { Pagination } from '../components/Pagination.js';
 import { Modal } from '../components/Modal.js';
 import { ImportModal } from '../components/ImportModal.js';
 import { AssetTrackerModal } from '../components/AssetTrackerModal.js';
+import { AssetDisposeModal } from '../components/AssetDisposeModal.js';
 import { CustomFieldRenderer } from '../customization/CustomFieldRenderer.js';
 import { useBranding } from '../customization/BrandingContext.js';
+import { useAuth } from '../context/AuthContext.js';
+import { fetchEditableAssetStatuses, parseCustomFieldsObject, EditableAssetStatusOption } from '../customization/customFieldUtils.js';
+import { confirmDialog } from '../components/ui/dialogs.js';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import {
   Laptop,
@@ -19,6 +23,7 @@ import {
   Printer,
   Eye,
   Trash2,
+  Archive,
   RefreshCw,
   Tag,
   ArrowRightLeft,
@@ -32,6 +37,8 @@ export const AssetsPage: React.FC = () => {
   const navigate = useNavigate();
   const { branding, formatCurrency, formatDate } = useBranding();
   const { showSuccess, showError } = useToast();
+  const { hasRole } = useAuth();
+  const isAdminUser = hasRole('SUPER_ADMIN', 'IT_ADMIN');
 
   const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,7 +49,7 @@ export const AssetsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedStatus, setSelectedStatus] = useState(searchParams.get('status') || '');
   const [page, setPage] = useState(1);
-  const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 15, totalPages: 1 });
+  const [pagination, setPagination] = useState<{ total: number; page: number; limit: number; totalPages: number; totalValuation?: number }>({ total: 0, page: 1, limit: 15, totalPages: 1, totalValuation: 0 });
   const [trackerOpen, setTrackerOpen] = useState(false);
   const [trackTag, setTrackTag] = useState('');
   const [customFields, setCustomFields] = useState<Record<string, any>>({});
@@ -54,6 +61,8 @@ export const AssetsPage: React.FC = () => {
   const [editingAsset, setEditingAsset] = useState<Asset | null>(null);
   const [editFormData, setEditFormData] = useState<any>({});
   const [editCustomFields, setEditCustomFields] = useState<Record<string, any>>({});
+  const [editableStatuses, setEditableStatuses] = useState<EditableAssetStatusOption[]>([]);
+  const [disposeAsset, setDisposeAsset] = useState<Asset | null>(null);
   const [editSaving, setEditSaving] = useState(false);
 
   // Master Data Options
@@ -156,13 +165,8 @@ export const AssetsPage: React.FC = () => {
 
   const handleOpenEditModal = (ast: Asset) => {
     setEditingAsset(ast);
-    let initialCustom: Record<string, any> = {};
-    try {
-      if (ast.customFields) {
-        initialCustom = typeof ast.customFields === 'string' ? JSON.parse(ast.customFields) : { ...ast.customFields };
-      }
-    } catch {}
-    setEditCustomFields(initialCustom);
+    setEditCustomFields(parseCustomFieldsObject(ast.customFields));
+    fetchEditableAssetStatuses(ast.status).then(setEditableStatuses);
     setEditFormData({
       name: ast.name || '',
       categoryId: ast.categoryId || '',
@@ -258,6 +262,21 @@ export const AssetsPage: React.FC = () => {
     }
   };
 
+  const handleArchiveAsset = async (asset: Asset) => {
+    if (asset.currentEmployeeId || asset.status === 'ASSIGNED') {
+      showError('Cannot retire/archive an asset currently assigned to an employee. Process return first.');
+      return;
+    }
+    if (!(await confirmDialog(`Retire & archive "${asset.name}" (${asset.assetTag || asset.assetId}) from active inventory?`))) return;
+    try {
+      await api.delete(`/assets/${asset.id}`);
+      showSuccess(`Asset ${asset.assetTag || asset.assetId} retired and archived`);
+      fetchAssets();
+    } catch (err: any) {
+      showError(err.response?.data?.message || 'Failed to archive asset');
+    }
+  };
+
   const handleExport = async (format: 'xlsx' | 'csv') => {
     try {
       const res = await api.get(`/reports/export?entity=assets&format=${format}`, {
@@ -289,9 +308,11 @@ export const AssetsPage: React.FC = () => {
               Complete hardware fleet, specifications, assignment status, and lifecycle inventory
             </p>
             <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">•</span>
-            <span className="text-xs text-emerald-700 dark:text-emerald-300 font-semibold bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800/60 inline-flex items-center space-x-1.5">
+            <span className="text-xs text-emerald-700 dark:text-emerald-300 font-semibold bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800/60 inline-flex items-center space-x-1.5" data-testid="fleet-valuation">
               <span>Fleet Valuation:</span>
-              <span className="font-bold">{formatCurrency(assets.reduce((sum, a) => sum + (Number(a.purchaseCost) || 0), 0))}</span>
+              <span className="font-bold">
+                {formatCurrency(pagination.totalValuation ?? assets.reduce((sum, a) => sum + (Number(a.purchaseCost) || 0), 0))}
+              </span>
             </span>
           </div>
         </div>
@@ -579,6 +600,24 @@ export const AssetsPage: React.FC = () => {
                         >
                           <Printer className="w-4 h-4" />
                         </button>
+                        {isAdminUser && !asset.isArchived && asset.status !== 'DISPOSED' && !asset.currentEmployeeId && asset.status !== 'ASSIGNED' && (
+                          <>
+                            <button
+                              onClick={() => handleArchiveAsset(asset)}
+                              title="Retire & Archive Asset"
+                              className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg transition-colors flex items-center justify-center"
+                            >
+                              <Archive className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => setDisposeAsset(asset)}
+                              title="Dispose Asset (EOL / Salvage)"
+                              className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors flex items-center justify-center"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -851,12 +890,19 @@ export const AssetsPage: React.FC = () => {
                   onChange={(e) => setEditFormData({ ...editFormData, status: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg"
                 >
-                  <option value="AVAILABLE">AVAILABLE (In Stock)</option>
-                  <option value="ASSIGNED">ASSIGNED (In Use)</option>
-                  <option value="UNDER_MAINTENANCE">UNDER_MAINTENANCE</option>
-                  <option value="REPAIR">REPAIR</option>
-                  <option value="RETIRED">RETIRED</option>
-                  <option value="DAMAGED">DAMAGED</option>
+                  {(editableStatuses.length > 0
+                    ? editableStatuses
+                    : [
+                        { code: 'AVAILABLE', name: 'AVAILABLE (In Stock)' },
+                        { code: 'UNDER_MAINTENANCE', name: 'UNDER_MAINTENANCE' },
+                        { code: 'REPAIR', name: 'REPAIR' },
+                        { code: 'DAMAGED', name: 'DAMAGED' },
+                      ]
+                  ).map((st) => (
+                    <option key={st.code} value={st.code}>
+                      {st.name}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -1012,6 +1058,16 @@ export const AssetsPage: React.FC = () => {
           </form>
         </Modal>
       )}
+
+      <AssetDisposeModal
+        isOpen={!!disposeAsset}
+        onClose={() => setDisposeAsset(null)}
+        asset={disposeAsset}
+        onDisposed={() => {
+          showSuccess('Asset permanently disposed');
+          fetchAssets();
+        }}
+      />
     </div>
   );
 };

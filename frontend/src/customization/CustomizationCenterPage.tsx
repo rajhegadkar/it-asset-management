@@ -40,12 +40,15 @@ import { DisasterRecoveryCenter } from './DisasterRecoveryCenter.js';
 import { confirmDialog } from '../components/ui/dialogs.js';
 import { invalidateLabelSettings } from '../components/ui/labelPrint.js';
 
-export const CustomizationCenterPage: React.FC = () => {
+type CustomizationTab = 'branding' | 'fields' | 'numbering' | 'statuses' | 'email' | 'pdf' | 'features' | 'backup';
+
+export const CustomizationCenterPage: React.FC<{ initialTab?: CustomizationTab }> = ({ initialTab = 'branding' }) => {
   const { branding, updateBranding, refreshBranding } = useBranding();
 
-  const [activeTab, setActiveTab] = useState<
-    'branding' | 'fields' | 'numbering' | 'statuses' | 'email' | 'pdf' | 'features' | 'backup'
-  >('branding');
+  const [activeTab, setActiveTab] = useState<CustomizationTab>(initialTab);
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
   const [loading, setLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 

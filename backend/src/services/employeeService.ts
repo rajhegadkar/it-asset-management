@@ -1,6 +1,7 @@
 import { prisma } from '../config/db.js';
 import { SAFE_USER_SELECT } from '../utils/sanitize.js';
 import { ci, parseDate } from '../utils/dbCompat.js';
+import { CustomFieldsEngine } from '../customization/customFieldsEngine.js';
 import { z } from 'zod';
 
 const nullableId = z.string().optional().nullable().transform((v) => (v === '' ? null : v));
@@ -17,6 +18,7 @@ export const employeeSchema = z.object({
   joiningDate: z.string().optional().nullable(),
   employmentStatus: z.string().max(50).optional().nullable(),
   costCenter: z.string().max(100).optional().nullable(),
+  customFields: z.union([z.record(z.any()), z.string()]).optional().nullable(),
 });
 
 export interface CreateEmployeeInput {
@@ -32,6 +34,7 @@ export interface CreateEmployeeInput {
   joiningDate?: string;
   employmentStatus?: string;
   costCenter?: string;
+  customFields?: Record<string, any> | string | null;
 }
 
 export class EmployeeService {
@@ -134,6 +137,7 @@ export class EmployeeService {
       };
     }
     if (input.managerId) await this.assertManager(null, input.managerId);
+    const cf = await CustomFieldsEngine.validateValues('EMPLOYEE', input.customFields);
 
     return await prisma.employee.create({
       data: {
@@ -149,6 +153,7 @@ export class EmployeeService {
         joiningDate: parseDate(input.joiningDate, 'joiningDate'),
         employmentStatus: input.employmentStatus || 'ACTIVE',
         costCenter: input.costCenter,
+        customFields: Object.keys(cf).length ? JSON.stringify(cf) : null,
       },
       include: { department: true, location: true },
     });
@@ -166,7 +171,12 @@ export class EmployeeService {
     for (const [k, v] of Object.entries(input)) {
       if (v === undefined) continue;
       if (k === 'joiningDate') data.joiningDate = parseDate(v, 'joiningDate');
+      else if (k === 'customFields') continue;
       else data[k] = v;
+    }
+    if (input.customFields !== undefined) {
+      const cf = await CustomFieldsEngine.validateValues('EMPLOYEE', input.customFields);
+      data.customFields = Object.keys(cf).length ? JSON.stringify(cf) : null;
     }
     if (data.managerId) await this.assertManager(id, data.managerId);
     return await prisma.employee.update({

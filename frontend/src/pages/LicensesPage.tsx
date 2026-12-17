@@ -2,6 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api/client.js';
 import { SoftwareLicense, Employee, Vendor } from '../types/index.js';
 import { Modal } from '../components/Modal.js';
+import { AttachmentVault } from '../components/AttachmentVault.js';
+import { CustomFieldRenderer } from '../customization/CustomFieldRenderer.js';
+import { parseCustomFieldsObject } from '../customization/customFieldUtils.js';
 import { KeyRound, Plus, RefreshCw, Users, ShieldAlert, CheckCircle2, UserPlus, X, Edit2, Trash2 } from 'lucide-react';
 import { useBranding } from '../customization/BrandingContext.js';
 import { confirmDialog, notify } from '../components/ui/dialogs.js';
@@ -50,6 +53,8 @@ export const LicensesPage: React.FC = () => {
     employeeId: '',
     notes: '',
   });
+  const [customFields, setCustomFields] = useState<Record<string, any>>({});
+  const [editCustomFields, setEditCustomFields] = useState<Record<string, any>>({});
 
   const fetchLicenses = async () => {
     setLoading(true);
@@ -88,8 +93,10 @@ export const LicensesPage: React.FC = () => {
       await api.post('/licenses', {
         ...licenseForm,
         cost: licenseForm.cost ? parseFloat(licenseForm.cost) : 0,
+        customFields: Object.keys(customFields).length > 0 ? customFields : undefined,
       });
       setCreateModalOpen(false);
+      setCustomFields({});
       fetchLicenses();
     } catch (err: any) {
       notify(err.response?.data?.message || 'Failed to create license');
@@ -121,6 +128,7 @@ export const LicensesPage: React.FC = () => {
 
   const handleOpenEditLicense = (lic: SoftwareLicense) => {
     setEditingLicense(lic);
+    setEditCustomFields(parseCustomFieldsObject(lic.customFields));
     setEditLicenseForm({
       softwareName: lic.softwareName,
       publisher: lic.publisher,
@@ -144,6 +152,7 @@ export const LicensesPage: React.FC = () => {
         ...editLicenseForm,
         quantityPurchased: Number(editLicenseForm.quantityPurchased),
         cost: editLicenseForm.cost ? parseFloat(editLicenseForm.cost) : 0,
+        customFields: editCustomFields,
       });
       setEditModalOpen(false);
       setEditingLicense(null);
@@ -442,6 +451,8 @@ export const LicensesPage: React.FC = () => {
                 />
               </div>
             </div>
+
+            <CustomFieldRenderer entity="LICENSE" values={customFields} onChange={setCustomFields} />
           </div>
 
           <div className="flex justify-end space-x-2 pt-4 border-t border-slate-200 dark:border-slate-800">
@@ -677,6 +688,12 @@ export const LicensesPage: React.FC = () => {
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg"
               />
             </div>
+
+            <CustomFieldRenderer entity="LICENSE" values={editCustomFields} onChange={setEditCustomFields} />
+
+            {editingLicense && (
+              <AttachmentVault entityType="LICENSE" entityId={editingLicense.id} title="License Agreements & PO Documents" />
+            )}
           </div>
 
           <div className="flex justify-end space-x-2 pt-4 border-t border-slate-200 dark:border-slate-800">

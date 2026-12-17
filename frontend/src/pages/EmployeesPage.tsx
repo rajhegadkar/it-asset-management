@@ -5,6 +5,7 @@ import { Modal } from '../components/Modal.js';
 import { ImportModal } from '../components/ImportModal.js';
 import { Users, Plus, Upload, Download, Search, RefreshCw, Mail, Phone, Laptop, Edit2, Trash2 } from 'lucide-react';
 import { CustomFieldRenderer } from '../customization/CustomFieldRenderer.js';
+import { parseCustomFieldsObject } from '../customization/customFieldUtils.js';
 import { confirmDialog, notify } from '../components/ui/dialogs.js';
 
 export const EmployeesPage: React.FC = () => {
@@ -78,6 +79,7 @@ export const EmployeesPage: React.FC = () => {
   }, []);
 
   const [customFields, setCustomFields] = useState<Record<string, any>>({});
+  const [editCustomFields, setEditCustomFields] = useState<Record<string, any>>({});
 
   const handleCreateEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,6 +98,7 @@ export const EmployeesPage: React.FC = () => {
 
   const handleOpenEdit = (emp: Employee) => {
     setEditingEmployee(emp);
+    setEditCustomFields(parseCustomFieldsObject(emp.customFields));
     setEditForm({
       firstName: emp.firstName,
       lastName: emp.lastName,
@@ -114,7 +117,10 @@ export const EmployeesPage: React.FC = () => {
     e.preventDefault();
     if (!editingEmployee) return;
     try {
-      await api.put(`/employees/${editingEmployee.id}`, editForm);
+      await api.put(`/employees/${editingEmployee.id}`, {
+        ...editForm,
+        customFields: editCustomFields,
+      });
       setEditModalOpen(false);
       setEditingEmployee(null);
       fetchEmployees();
@@ -601,6 +607,14 @@ export const EmployeesPage: React.FC = () => {
                 value={editForm.costCenter}
                 onChange={(e) => setEditForm({ ...editForm, costCenter: e.target.value })}
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg font-mono"
+              />
+            </div>
+
+            <div className="pt-2">
+              <CustomFieldRenderer
+                entity="EMPLOYEE"
+                values={editCustomFields}
+                onChange={setEditCustomFields}
               />
             </div>
           </div>

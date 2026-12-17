@@ -1,4 +1,4 @@
-# PowerShell ITAM Disaster Recovery Restore Script
+﻿# PowerShell ITAM Disaster Recovery Restore Script
 # Enterprise IT Asset Management (ITAM) — Version 3.0 Custom Edition
 # Usage: .\restore.ps1 -BackupArchive "..\backups\itam_dr_2026-10-04.itam-backup"
 
@@ -8,7 +8,7 @@ param(
 )
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "🔄 ITAM ENTERPRISE DISASTER RECOVERY RESTORE (v3.0.0)" -ForegroundColor Cyan
+Write-Host "🔄 ITAM ENTERPRISE DISASTER RECOVERY RESTORE (v3.1.0)" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
 if (!(Test-Path $BackupArchive)) {

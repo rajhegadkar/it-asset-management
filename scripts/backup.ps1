@@ -1,4 +1,4 @@
-# PowerShell Automated ITAM Database & Uploads Disaster Recovery Backup Script
+﻿# PowerShell Automated ITAM Database & Uploads Disaster Recovery Backup Script
 # Enterprise IT Asset Management (ITAM) — Version 3.0 Custom Edition
 # Usage: .\backup.ps1 [-OutputFolder "..\backups"]
 
@@ -7,7 +7,7 @@ param(
 )
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "🛡️ ITAM ENTERPRISE DISASTER RECOVERY & BACKUP CLI (v3.0.0)" -ForegroundColor Cyan
+Write-Host "🛡️ ITAM ENTERPRISE DISASTER RECOVERY & BACKUP CLI (v3.1.0)" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path

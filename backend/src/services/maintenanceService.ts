@@ -1,5 +1,6 @@
 import { prisma } from '../config/db.js';
 import { parseDate } from '../utils/dbCompat.js';
+import { CustomFieldsEngine } from '../customization/customFieldsEngine.js';
 import { z } from 'zod';
 
 const num = z.union([z.number(), z.string()]).optional().nullable().transform((v) => (v === '' || v == null ? undefined : Number(v)));
@@ -19,6 +20,7 @@ export const createMaintenanceSchema = z.object({
   downtimeHours: num,
   warrantyCovered: z.boolean().optional().nullable(),
   notes: z.string().max(5000).optional().nullable(),
+  customFields: z.union([z.record(z.any()), z.string()]).optional().nullable(),
 });
 
 export const completeMaintenanceSchema = z.object({
@@ -67,6 +69,7 @@ export class MaintenanceService {
     const startDate = parseDate(input.startDate, 'startDate') || new Date();
     const endDate = parseDate(input.endDate, 'endDate');
     if (endDate && endDate < startDate) throw { statusCode: 400, message: 'End date cannot be before start date', code: 'VALIDATION_ERROR' };
+    const cf = await CustomFieldsEngine.validateValues('MAINTENANCE', input.customFields);
 
     return prisma.$transaction(async (tx) => {
       const asset = await tx.asset.findUnique({ where: { id: input.assetId } });
@@ -91,6 +94,7 @@ export class MaintenanceService {
           downtimeHours: input.downtimeHours || 0,
           warrantyCovered: input.warrantyCovered || false,
           notes: input.notes,
+          customFields: Object.keys(cf).length ? JSON.stringify(cf) : null,
           organizationId: asset.organizationId,
         },
       });

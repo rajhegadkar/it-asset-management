@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { AuthService } from '../services/authService.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 import { prisma } from '../config/db.js';
+import { FeatureFlagsEngine } from '../customization/featureFlagsEngine.js';
 import { z } from 'zod';
 
 const loginSchema = z.object({
@@ -67,12 +68,35 @@ export class AuthController {
           twoFactorEnabled: true,
           mustChangePassword: true,
           lastLoginAt: true,
-          role: { select: { id: true, name: true, displayName: true } },
+          role: {
+            select: {
+              id: true,
+              name: true,
+              displayName: true,
+              permissions: { include: { permission: true } },
+            },
+          },
           organization: true,
           employeeProfile: true,
         },
       });
-      return ApiResponse.success(res, user, 'Current session profile');
+      if (!user) return ApiResponse.error(res, 'User not found', 404);
+      let mustSetup2FA = false;
+      if (!user.twoFactorEnabled && ['IT_ADMIN', 'SUPPORT_ENGINEER'].includes(user.role.name)) {
+        const flags = await FeatureFlagsEngine.getFlags();
+        mustSetup2FA = !!flags.require2faAllAdmins;
+      }
+      const permissions = user.role.permissions.map((rp) => rp.permission.code);
+      return ApiResponse.success(
+        res,
+        {
+          ...user,
+          role: { id: user.role.id, name: user.role.name, displayName: user.role.displayName },
+          permissions,
+          mustSetup2FA,
+        },
+        'Current session profile'
+      );
     } catch (error) {
       next(error);
     }

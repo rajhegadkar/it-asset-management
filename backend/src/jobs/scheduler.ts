@@ -20,6 +20,7 @@ async function alreadyNotified(userId: string, type: string, title: string, hour
 
 export class JobScheduler {
   private static isRunning = false;
+  private static jobsCount = 0;
 
   /**
    * Initializes all background cron schedules
@@ -49,6 +50,7 @@ export class JobScheduler {
       await this.runAutomatedDisasterRecoveryBackup();
     });
 
+    this.jobsCount = 3;
     this.isRunning = true;
     logger.info('✅ Background Job Scheduler initialized and active.');
   }
@@ -127,16 +129,16 @@ export class JobScheduler {
 
       if (licenses.length > 0) {
         logger.info(`🔔 Found ${licenses.length} software licenses expiring within 30 days`);
-        const itAdmins = await prisma.user.findMany({
-          where: { role: { name: { in: ['SUPER_ADMIN', 'IT_ADMIN'] } } },
-        });
+        const itAdmins = await activeAdmins();
+        const title = 'Software License Renewal Alert';
 
         for (const admin of itAdmins) {
+          if (await alreadyNotified(admin.id, 'LICENSE_EXPIRING', title)) continue;
           await prisma.notification.create({
             data: {
               userId: admin.id,
               type: 'LICENSE_EXPIRING',
-              title: 'Software License Renewal Alert',
+              title,
               message: `${licenses.length} software licenses are approaching expiration within 30 days.`,
               link: '/licenses',
             },
@@ -232,9 +234,10 @@ export class JobScheduler {
       const currentDayOfWeek = now.getDay(); // 0 is Sunday
       const currentDayOfMonth = now.getDate(); // 1-31
 
-      // Parse scheduledTime e.g. "02:00" -> hour 2
+      // Parse scheduledTime e.g. "00:00" -> hour 0, "02:00" -> hour 2
       const [schedHourStr] = (config.scheduledTime || '02:00').split(':');
-      const targetHour = parseInt(schedHourStr, 10) || 2;
+      const parsedHour = parseInt(schedHourStr, 10);
+      const targetHour = Number.isNaN(parsedHour) ? 2 : Math.max(0, Math.min(23, parsedHour));
 
       let shouldRun = false;
       switch (config.frequency) {
@@ -269,6 +272,7 @@ export class JobScheduler {
   static getStatus() {
     return {
       active: this.isRunning,
+      jobsCount: this.jobsCount,
       timestamp: new Date(),
     };
   }

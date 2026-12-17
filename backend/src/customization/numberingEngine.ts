@@ -236,4 +236,11 @@ export class NumberingEngine {
       date: new Date(),
     });
   }
+
+  static async resetSchemes(): Promise<void> {
+    const entities: Array<'ASSET_ID' | 'ASSET_TAG' | 'TICKET' | 'PO'> = ['ASSET_ID', 'ASSET_TAG', 'TICKET', 'PO'];
+    for (const ent of entities) {
+      await prisma.systemSetting.deleteMany({ where: { key: this.getKey(ent) } });
+    }
+  }
 }

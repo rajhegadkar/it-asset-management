@@ -3,6 +3,7 @@ import { api } from '../api/client.js';
 import { Asset, Vendor } from '../types/index.js';
 import { Modal } from '../components/Modal.js';
 import { AssetTrackerModal } from '../components/AssetTrackerModal.js';
+import { AttachmentVault } from '../components/AttachmentVault.js';
 import { Wrench, Plus, RefreshCw, CheckCircle2, AlertCircle, Clock, Search, Tag, X } from 'lucide-react';
 import { CustomFieldRenderer } from '../customization/CustomFieldRenderer.js';
 import { useBranding } from '../customization/BrandingContext.js';
@@ -505,6 +506,14 @@ export const MaintenancePage: React.FC = () => {
                 />
               </div>
             </div>
+
+            {selectedRecordId && (
+              <AttachmentVault
+                entityType="MAINTENANCE"
+                entityId={selectedRecordId}
+                title="RMA Slips, Repair Invoices & Service Reports"
+              />
+            )}
           </div>
 
           <div className="flex justify-end space-x-2 pt-4 border-t border-slate-200 dark:border-slate-800">

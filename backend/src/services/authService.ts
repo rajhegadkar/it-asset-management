@@ -2,9 +2,11 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { authenticator } from 'otplib';
+import QRCode from 'qrcode';
 import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { logAuditEvent } from '../middlewares/audit.js';
+import { FeatureFlagsEngine } from '../customization/featureFlagsEngine.js';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MINUTES = 15;
@@ -149,6 +151,11 @@ export class AuthService {
 
     const { accessToken, refreshToken } = issueTokens(user);
     const permissions = user.role.permissions.map((rp) => rp.permission.code);
+    let mustSetup2FA = false;
+    if (!user.twoFactorEnabled && ['IT_ADMIN', 'SUPPORT_ENGINEER'].includes(user.role.name)) {
+      const flags = await FeatureFlagsEngine.getFlags();
+      mustSetup2FA = !!flags.require2faAllAdmins;
+    }
 
     return {
       accessToken,
@@ -167,6 +174,7 @@ export class AuthService {
         employeeProfile: user.employeeProfile,
         twoFactorEnabled: user.twoFactorEnabled,
         mustChangePassword: user.mustChangePassword,
+        mustSetup2FA,
       },
     };
   }
@@ -215,11 +223,12 @@ export class AuthService {
 
     const secret = authenticator.generateSecret();
     const otpAuthUrl = authenticator.keyuri(user.email, 'Enterprise ITAM', secret);
+    const qrCodeDataUrl = await QRCode.toDataURL(otpAuthUrl);
 
     // Pending secret: 2FA stays OFF until enable2FA() verifies a code from the new secret
     await prisma.user.update({ where: { id: userId }, data: { twoFactorSecret: secret, twoFactorEnabled: false } });
 
-    return { secret, otpAuthUrl };
+    return { secret, otpAuthUrl, qrCodeDataUrl };
   }
 
   /**

@@ -235,4 +235,127 @@ export class ImportExportService {
 
     return result;
   }
+
+  /**
+   * Import Vendors from parsed Excel/CSV data rows matching getVendorTemplateBuffer()
+   */
+  static async importVendors(rows: any[], user?: any): Promise<ImportResult> {
+    const result: ImportResult = {
+      totalProcessed: rows.length,
+      successCount: 0,
+      failedCount: 0,
+      errors: [],
+      createdRecords: [],
+    };
+
+    for (let i = 0; i < rows.length; i++) {
+      const rowNum = i + 2;
+      const row = rows[i];
+      const name = String(row['Vendor Name'] || row['name'] || row['Name'] || '').trim();
+      const rawCode = String(row['Vendor Code'] || row['code'] || row['Code'] || '').trim().toUpperCase();
+
+      if (!name) {
+        result.failedCount++;
+        result.errors.push({ row: rowNum, identifier: rawCode || 'N/A', reason: 'Vendor Name is mandatory.' });
+        continue;
+      }
+
+      const code = rawCode || `VND-${name.replace(/[^A-Z0-9]/gi, '').slice(0, 6).toUpperCase() || 'GEN'}-${i + 1}`;
+      const existing = await prisma.vendor.findFirst({ where: { code } });
+      if (existing) {
+        result.failedCount++;
+        result.errors.push({ row: rowNum, identifier: code, reason: `Vendor code "${code}" already exists.` });
+        continue;
+      }
+
+      try {
+        const created = await prisma.vendor.create({
+          data: {
+            name,
+            code,
+            contactPerson: str(row['Contact Person'] || row['contactPerson']),
+            email: str(row['Email'] || row['email']),
+            phone: str(row['Phone'] || row['phone']),
+            address: str(row['Address'] || row['address']),
+            website: str(row['Website'] || row['website']),
+            taxId: str(row['Tax ID'] || row['taxId']),
+            paymentTerms: str(row['Payment Terms'] || row['paymentTerms']),
+            organizationId: user?.organizationId || null,
+          },
+        });
+        result.successCount++;
+        result.createdRecords.push(created.code);
+      } catch (err: any) {
+        result.failedCount++;
+        result.errors.push({ row: rowNum, identifier: code, reason: err.message || 'Database error occurred.' });
+      }
+    }
+
+    return result;
+  }
+
+  /**
+   * Import Locations from parsed Excel/CSV data rows matching getLocationTemplateBuffer()
+   */
+  static async importLocations(rows: any[], user?: any): Promise<ImportResult> {
+    const result: ImportResult = {
+      totalProcessed: rows.length,
+      successCount: 0,
+      failedCount: 0,
+      errors: [],
+      createdRecords: [],
+    };
+
+    const existingLocs = await prisma.location.findMany();
+    const locMap = new Map(existingLocs.map((l) => [l.code.toUpperCase(), l.id]));
+
+    for (let i = 0; i < rows.length; i++) {
+      const rowNum = i + 2;
+      const row = rows[i];
+      const name = String(row['Location Name'] || row['name'] || row['Name'] || '').trim();
+      const rawCode = String(row['Location Code'] || row['code'] || row['Code'] || '').trim().toUpperCase();
+
+      if (!name) {
+        result.failedCount++;
+        result.errors.push({ row: rowNum, identifier: rawCode || 'N/A', reason: 'Location Name is mandatory.' });
+        continue;
+      }
+
+      const code = rawCode || `LOC-${name.replace(/[^A-Z0-9]/gi, '').slice(0, 6).toUpperCase() || 'SITE'}-${i + 1}`;
+      if (locMap.has(code)) {
+        result.failedCount++;
+        result.errors.push({ row: rowNum, identifier: code, reason: `Location code "${code}" already exists.` });
+        continue;
+      }
+
+      const parentCode = String(row['Parent Code'] || row['parentCode'] || '').trim().toUpperCase();
+      const parentId = parentCode ? locMap.get(parentCode) : undefined;
+      if (parentCode && !parentId) {
+        result.failedCount++;
+        result.errors.push({ row: rowNum, identifier: code, reason: `Parent location code "${parentCode}" not found.` });
+        continue;
+      }
+
+      try {
+        const created = await prisma.location.create({
+          data: {
+            name,
+            code,
+            type: (str(row['Type'] || row['type']) || 'OFFICE').toUpperCase(),
+            parentId: parentId || null,
+            address: str(row['Address'] || row['address']),
+            organizationId: user?.organizationId || null,
+          },
+        });
+        locMap.set(created.code.toUpperCase(), created.id);
+        result.successCount++;
+        result.createdRecords.push(created.code);
+      } catch (err: any) {
+        result.failedCount++;
+        result.errors.push({ row: rowNum, identifier: code, reason: err.message || 'Database error occurred.' });
+      }
+    }
+
+    return result;
+  }
 }
