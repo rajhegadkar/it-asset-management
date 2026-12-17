@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../config/db.js';
+import { env } from '../config/env.js';
 import { JobScheduler } from '../jobs/scheduler.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 import { EmailService } from '../utils/emailService.js';
@@ -279,9 +280,10 @@ export class SettingsNotificationController {
       const schedulerStatus = JobScheduler.getStatus();
       return ApiResponse.success(res, {
         status: 'UP',
-        version: '2.3.0',
+        version: '3.0.0',
         database: 'CONNECTED',
         scheduler: { active: schedulerStatus.active },
+        demoMode: env.DEMO_MODE,
         timestamp: new Date().toISOString(),
       }, 'System health status');
     } catch (error) {
@@ -295,7 +297,7 @@ export class SettingsNotificationController {
       await prisma.$queryRaw`SELECT 1 as alive`;
       return ApiResponse.success(res, {
         status: 'UP',
-        version: '2.3.0',
+        version: '3.0.0',
         uptime: process.uptime(),
         database: 'CONNECTED',
         scheduler: JobScheduler.getStatus(),

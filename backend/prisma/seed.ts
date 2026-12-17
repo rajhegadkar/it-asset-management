@@ -409,8 +409,16 @@ async function main() {
   });
 
   // 9. Users & Employees
-  // Demo accounts use well-known passwords. Outside development they must be changed at first sign-in.
-  const FORCE_PASSWORD_CHANGE = process.env.NODE_ENV === 'production' || process.env.SEED_FORCE_PASSWORD_CHANGE === 'true';
+  // Demo accounts use well-known passwords. Outside development / demo sandboxes they must be changed at first sign-in.
+  const isDemoSandbox =
+    process.env.SEED_FORCE_PASSWORD_CHANGE === 'false' ||
+    process.env.DEMO_MODE === 'true' ||
+    process.env.VITE_DEMO_MODE === 'true' ||
+    process.env.RENDER_EXTERNAL_HOSTNAME === 'it-asset-management-q6ey.onrender.com' ||
+    String(process.env.APP_URL || '').includes('it-asset-management-q6ey.onrender.com');
+  const FORCE_PASSWORD_CHANGE =
+    process.env.SEED_FORCE_PASSWORD_CHANGE === 'true' ||
+    (process.env.NODE_ENV === 'production' && !isDemoSandbox);
   const adminPasswordHash = await bcrypt.hash('Admin@123456', 10);
   const userPasswordHash = await bcrypt.hash('User@123456', 10);
 

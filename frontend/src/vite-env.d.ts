@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** Set to "true" to show demo accounts on the login page in a non-development build. */
+  /** Set to "true" to enable or "false" to force-disable demo accounts on the login page. */
   readonly VITE_DEMO_MODE?: string;
 }

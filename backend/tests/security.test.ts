@@ -6,6 +6,7 @@ import request from 'supertest';
 import path from 'path';
 import fs from 'fs';
 import { app } from '../src/app.js';
+import { env, resolveDemoMode } from '../src/config/env.js';
 import { prisma } from '../src/config/db.js';
 import { safeUploadPath, DisasterRecoveryService } from '../src/disasterRecovery/disasterRecoveryService.js';
 import { verifyAuditChain } from '../src/middlewares/audit.js';
@@ -357,6 +358,24 @@ describe('Audit fixes: security and workflow regression suite', () => {
       expect((await request(app).get('/api/v1/licenses').set(auth(admin))).status).toBe(403);
       await request(app).put('/api/v1/customization/features').set(auth(admin)).send({ enableSamLicenses: true });
       expect((await request(app).get('/api/v1/licenses').set(auth(admin))).status).toBe(200);
+    });
+  });
+
+  describe('S6 – demo mode stays locked in production unless explicitly enabled or on demo host', () => {
+    it('disables demo mode in standard production and enables it for dev, Render demo host, or explicit opt-in', () => {
+      expect(resolveDemoMode({ NODE_ENV: 'production' })).toBe(false);
+      expect(resolveDemoMode({ NODE_ENV: 'production', APP_URL: 'https://itam.acme-internal.com' })).toBe(false);
+      expect(resolveDemoMode({ NODE_ENV: 'production', DEMO_MODE: 'true' })).toBe(true);
+      expect(resolveDemoMode({ NODE_ENV: 'production', VITE_DEMO_MODE: 'true' })).toBe(true);
+      expect(resolveDemoMode({ NODE_ENV: 'production', RENDER_EXTERNAL_HOSTNAME: 'it-asset-management-q6ey.onrender.com' })).toBe(true);
+      expect(resolveDemoMode({ NODE_ENV: 'development' })).toBe(true);
+      expect(resolveDemoMode({ NODE_ENV: 'development', DEMO_MODE: 'false' })).toBe(false);
+    });
+
+    it('exposes runtime demoMode flag on /api/v1/health', async () => {
+      const res = await request(app).get('/api/v1/health');
+      expect(res.status).toBe(200);
+      expect(res.body.data.demoMode).toBe(env.DEMO_MODE);
     });
   });
 });

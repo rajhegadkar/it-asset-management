@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.js';
 import { useBranding } from '../customization/BrandingContext.js';
@@ -6,9 +7,17 @@ import { api } from '../api/client.js';
 import { Laptop, Lock, User as UserIcon, AlertCircle, ArrowRight, KeyRound, Eye, EyeOff, Loader2, ShieldCheck, QrCode, LifeBuoy, Sun, Moon } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext.js';
 
-// Demo role switcher and pre-filled demo credentials appear only in local development
-// (or when VITE_DEMO_MODE=true is set for a sandbox build) — never in a production build.
-const DEMO_MODE = import.meta.env.DEV || import.meta.env.VITE_DEMO_MODE === 'true';
+const RENDER_DEMO_HOSTS = new Set(['it-asset-management-q6ey.onrender.com']);
+const DEMO_DISABLED = import.meta.env.VITE_DEMO_MODE === 'false';
+
+// Demo role switcher and pre-filled demo credentials appear in local development,
+// on the Render live cloud demo, when VITE_DEMO_MODE=true at build time, or when the
+// backend reports demoMode: true (e.g. local port 5000 in development or DEMO_MODE=true).
+const INITIAL_DEMO_MODE =
+  !DEMO_DISABLED &&
+  (import.meta.env.DEV ||
+    import.meta.env.VITE_DEMO_MODE === 'true' ||
+    (typeof window !== 'undefined' && RENDER_DEMO_HOSTS.has(window.location.hostname)));
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -16,9 +25,11 @@ export const LoginPage: React.FC = () => {
   const { branding } = useBranding();
   const { theme, toggleTheme } = useTheme();
   const [showPassword, setShowPassword] = useState(false);
+  const [demoMode, setDemoMode] = useState<boolean>(INITIAL_DEMO_MODE);
+  const credentialsEditedRef = useRef(false);
 
-  const [emailOrUsername, setEmailOrUsername] = useState(DEMO_MODE ? 'admin@acme-corp.com' : '');
-  const [password, setPassword] = useState(DEMO_MODE ? 'Admin@123456' : '');
+  const [emailOrUsername, setEmailOrUsername] = useState(INITIAL_DEMO_MODE ? 'admin@acme-corp.com' : '');
+  const [password, setPassword] = useState(INITIAL_DEMO_MODE ? 'Admin@123456' : '');
   const [mustChange, setMustChange] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -27,6 +38,30 @@ export const LoginPage: React.FC = () => {
   const [requires2FA, setRequires2FA] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (DEMO_DISABLED) return;
+    let active = true;
+    axios
+      .get('/api/v1/health', { timeout: 5000 })
+      .then((res) => {
+        if (!active) return;
+        const flag = res.data?.data?.demoMode;
+        if (typeof flag === 'boolean') {
+          setDemoMode(flag);
+          if (flag && !credentialsEditedRef.current) {
+            setEmailOrUsername((prev) => prev || 'admin@acme-corp.com');
+            setPassword((prev) => prev || 'Admin@123456');
+          }
+        }
+      })
+      .catch(() => {
+        /* keep INITIAL_DEMO_MODE fallback while backend wakes up */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,6 +122,7 @@ export const LoginPage: React.FC = () => {
   };
 
   const handleSelectDemoUser = (userType: 'super_admin' | 'it_admin' | 'support' | 'employee') => {
+    credentialsEditedRef.current = true;
     switch (userType) {
       case 'super_admin':
         setEmailOrUsername('admin@acme-corp.com');
@@ -219,7 +255,10 @@ export const LoginPage: React.FC = () => {
                     autoCapitalize="none"
                     spellCheck={false}
                     value={emailOrUsername}
-                    onChange={(e) => setEmailOrUsername(e.target.value)}
+                    onChange={(e) => {
+                      credentialsEditedRef.current = true;
+                      setEmailOrUsername(e.target.value);
+                    }}
                     placeholder="name@company.com"
                     className={inputCls}
                   />
@@ -235,7 +274,10 @@ export const LoginPage: React.FC = () => {
                     required
                     autoComplete="current-password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      credentialsEditedRef.current = true;
+                      setPassword(e.target.value);
+                    }}
                     placeholder="••••••••••"
                     className={`${inputCls} pr-12`}
                   />
@@ -280,11 +322,11 @@ export const LoginPage: React.FC = () => {
             </form>
           )}
 
-          {DEMO_MODE && !mustChange && (
-            <div className="mt-8">
+          {demoMode && !mustChange && (
+            <div className="mt-8" data-testid="demo-accounts">
               <div className="flex items-center gap-3 text-xs text-slate-400">
                 <span className="h-px flex-1 bg-line" />
-                Demo accounts (development only)
+                Demo accounts
                 <span className="h-px flex-1 bg-line" />
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2">
@@ -300,6 +342,9 @@ export const LoginPage: React.FC = () => {
                   </button>
                 ))}
               </div>
+              <p className="mt-2.5 text-[11px] text-center text-slate-400">
+                Select a role to autofill · Passwords: <span className="font-mono text-slate-500 dark:text-slate-300">Admin@123456</span> / Employee: <span className="font-mono text-slate-500 dark:text-slate-300">User@123456</span>
+              </p>
             </div>
           )}
 

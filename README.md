@@ -28,8 +28,8 @@ Features end-to-end hardware lifecycle management, dynamic custom attributes, au
 
 > **Major Release update (v3.0.0, Nov 2026):** see [`CHANGELOG_v3.0.0.md`](CHANGELOG_v3.0.0.md).
 > Production now refuses to start without strong `JWT_SECRET`, `JWT_REFRESH_SECRET`; set `SETTINGS_ENCRYPTION_KEY` and
-> `BACKUP_ENCRYPTION_KEY` too. The demo quick-login switcher only appears in development builds, and seeded demo accounts
-> must change their password at first sign-in when seeded with `NODE_ENV=production`.
+> `BACKUP_ENCRYPTION_KEY` too. The demo quick-login switcher appears in development (ports `5000` & `5173`), on the Render live demo, or when `DEMO_MODE=true` / `VITE_DEMO_MODE=true` is set; seeded demo accounts
+> must change their password at first sign-in when seeded with `NODE_ENV=production` (unless `DEMO_MODE=true` or `SEED_FORCE_PASSWORD_CHANGE=false`).
 
 ## 📑 Table of Contents
 

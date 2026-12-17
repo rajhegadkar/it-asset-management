@@ -22,8 +22,26 @@ function resolveDatabaseUrl(): string {
   return raw;
 }
 
+const RENDER_DEMO_HOSTNAME = 'it-asset-management-q6ey.onrender.com';
+
+/**
+ * Determines whether demo login hints and the demo role switcher should be enabled.
+ * Explicit DEMO_MODE / VITE_DEMO_MODE flags override environment defaults; non-production
+ * environments and the official Render demo host enable demo mode automatically.
+ */
+export function resolveDemoMode(source: Record<string, string | undefined>): boolean {
+  if (source.DEMO_MODE === 'false' || source.VITE_DEMO_MODE === 'false') return false;
+  if (source.DEMO_MODE === 'true' || source.VITE_DEMO_MODE === 'true') return true;
+  if ((source.NODE_ENV || 'development') !== 'production') return true;
+  return (
+    source.RENDER_EXTERNAL_HOSTNAME === RENDER_DEMO_HOSTNAME ||
+    String(source.APP_URL || '').includes(RENDER_DEMO_HOSTNAME)
+  );
+}
+
 const NODE_ENV = process.env.NODE_ENV || 'development';
 const IS_PROD = NODE_ENV === 'production';
+const DEMO_MODE = resolveDemoMode(process.env);
 
 // Known placeholder secrets that must never be used in production.
 const WEAK_SECRETS = new Set([
@@ -52,6 +70,7 @@ const corsRaw = process.env.CORS_ORIGIN || (IS_PROD ? '' : '*');
 export const env = {
   NODE_ENV,
   IS_PROD,
+  DEMO_MODE,
   PORT: parseInt(process.env.PORT || '5000', 10),
   DATABASE_URL: resolveDatabaseUrl(),
   JWT_SECRET: requireSecret('JWT_SECRET', 'dev_secret_jwt_key_itam_2026'),

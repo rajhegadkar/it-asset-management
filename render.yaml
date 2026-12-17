@@ -9,6 +9,12 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: VITE_DEMO_MODE
+        value: "true"
+      - key: DEMO_MODE
+        value: "true"
+      - key: SEED_FORCE_PASSWORD_CHANGE
+        value: "false"
       - key: NODE_VERSION
         value: 20.18.0
       - key: NPM_CONFIG_PRODUCTION
